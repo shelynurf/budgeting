@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, status_badge, budget_bar %}
+{% from "_icons.html" import icon %}
+{% from "_budget_forms.html" import edit_form, remove_form with context %}
+{% block title %}{{ r.path }} · Budget{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="link back" href="{{ back }}">← Budgets</a>
+    <h1>{{ r.path }}</h1>
+    <p class="bud-title">{{ r.path }}</p>
+    <p class="muted">{{ 'Expected income' if kind == 'income' else 'Budget' }} for {{ selected_period.label }}</p>
+  </div>
+</div>
+<section class="card narrow bud-page">
+  {% if kind == 'expense' %}
+    {% if r.budget %}
+    {{ budget_bar(r) }}
+    <p class="bud-big">{% if r.remaining == 0 %}<span class="full-text">{{ 0|idr }} left</span>
+      {% elif r.remaining < 0 %}<span class="expense">{{ (-r.remaining)|idr }} over</span>
+      {% else %}{{ r.remaining|idr }} left{% endif %}</p>
+    {% else %}<p class="muted">No budget for this period yet.</p>{% endif %}
+    <dl class="bud-dl">
+      <dt>Budget</dt><dd>{{ r.budget|idr if r.budget else '-' }}</dd>
+      {% if planned.get(r.category_id) %}<dt>Planned in the Playground</dt><dd>{{ planned[r.category_id]|idr }}</dd>{% endif %}
+      <dt>Spent</dt><dd>{{ r.spent|idr }}</dd>
+      {% if r.has_children and r.own and r.own != r.spent %}<dt>Spent directly (not in subcategories)</dt><dd>{{ r.own|idr }}</dd>{% endif %}
+      {% if r.pending %}<dt>Pending on card</dt><dd class="pending-note">{{ r.pending|idr }}</dd>{% endif %}
+      <dt>Default for new periods</dt><dd>{{ defaults[r.category_id]|idr if defaults.get(r.category_id) else '-' }}</dd>
+      {% if r.budget %}<dt>Status</dt><dd>{{ status_badge(r.status, r.percent, r.pending > 0) }}</dd>{% endif %}
+    </dl>
+  {% else %}
+    {% set pct = (r.received * 100 // r.expected) if r.expected else 0 %}
+    {% if r.expected %}<div class="bar"><div class="bar-fill bar-income" style="width: {{ [pct, 100]|min }}%"></div></div>
+    <p class="bud-big">{% if r.short %}{{ r.short|idr }} still expected{% else %}<span class="income">Received</span>{% endif %}</p>
+    {% else %}<p class="muted">No expected income for this period yet.</p>{% endif %}
+    <dl class="bud-dl">
+      <dt>Expected</dt><dd>{{ r.expected|idr if r.expected else '-' }}</dd>
+      <dt>Received</dt><dd>{{ r.received|idr }}</dd>
+      <dt>Default for new periods</dt><dd>{{ defaults[r.category_id]|idr if defaults.get(r.category_id) else '-' }}</dd>
+    </dl>
+  {% endif %}
+</section>
+<section class="card narrow bud-page">
+  {% set has = r.expected if kind == 'income' else r.budget %}
+  {{ edit_form(r, kind, ('Edit ' if has else 'Set ') ~ ('expected income' if kind == 'income' else 'budget')) }}
+  {% if own.get(r.category_id) %}{{ remove_form(r, 'Remove expected income' if kind == 'income' else 'Remove budget for this period') }}{% endif %}
+</section>
+<p class="narrow-links"><a class="link" href="{{ url_for('transactions', category_id=r.category_id) }}">See transactions in {{ r.path }} ›</a></p>
+{% endblock %}

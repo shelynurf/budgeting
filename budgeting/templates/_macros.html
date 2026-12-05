@@ -1,0 +1,107 @@
+{% from "_icons.html" import icon %}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro status_badge(status, percent=None, card=False) %}
+  {%- set incl = ' (incl. card)' if card else '' -%}
+  {% if status == 'exceeded' %}<span class="badge badge-danger">Exceeded{% if percent is not none %} · {{ percent }}%{% endif %}{{ incl }}</span>
+  {% elif status == 'full' %}<span class="badge badge-full">Fully used ✓{{ incl }}</span>
+  {% elif status == 'warning' %}<span class="badge badge-warning">Warning · {{ percent }}%{{ incl }}</span>
+  {% elif status == 'ok' %}<span class="badge badge-ok">OK · {{ percent }}%{{ incl }}</span>
+  {% else %}<span class="badge badge-muted">No budget</span>{% endif %}
+{% endmacro %}
+
+{% macro payment_select(value='none', name='payment', id=None) %}
+<select name="{{ name }}" {% if id %}id="{{ id }}"{% endif %} aria-label="Payment">
+  <option value="none" {{ 'selected' if value == 'none' }}>Normal</option>
+  <option value="card" {{ 'selected' if value == 'card' }}>Paid by credit card</option>
+  <option value="bill" {{ 'selected' if value == 'bill' }}>Credit card bill payment</option>
+</select>
+{% endmacro %}
+
+{% macro category_select(categories, selected=None, name='category_id', id=None, ttype=None) %}
+<select name="{{ name }}" {% if id %}id="{{ id }}"{% endif %} required data-category-select data-combobox aria-label="Category">
+  {% for group, label in (('expense', 'Expense'), ('income', 'Income')) %}
+    {% if not ttype or ttype == group %}
+    <optgroup label="{{ label }}" data-type="{{ group }}">
+      {% for c in categories if c.type == group %}
+      <option value="{{ c.id }}" data-type="{{ c.type }}" data-path="{{ c.path }}" data-depth="{{ c.depth }}" data-label="{{ c.name }}" {{ 'selected' if selected == c.id }}>{{ '  ' * c.depth }}{{ c.name }}</option>
+      {% endfor %}
+    </optgroup>
+    {% endif %}
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{# Indented tree label with a collapse toggle. node_id: the category id; label: inner HTML-safe text. #}
+{% macro tree_label(node_id, depth, has_children, label, href=None) %}
+<span class="tree-cell" style="--depth: {{ depth }}">
+  {%- if has_children %}<button type="button" class="tree-toggle" data-tree-toggle="{{ node_id }}" aria-expanded="true" aria-label="Collapse {{ label }}">▾</button>
+  {%- else %}<span class="tree-spacer" aria-hidden="true"></span>{% endif -%}
+  {%- if href %}<a href="{{ href }}">{{ label }}</a>{% else %}<span>{{ label }}</span>{% endif -%}
+</span>
+{% endmacro %}
+
+{% macro tree_row_attrs(node_id, ancestors) %}data-tree-node="{{ node_id }}" data-tree-ancestors=" {{ ancestors|join(' ') }} "{% endmacro %}
+
+{% macro period_days(p) -%}
+  {%- if p.days is none -%}{{ p.elapsed }} day{{ '' if p.elapsed == 1 else 's' }} so far
+  {%- elif p.day -%}Day {{ p.day }} of {{ p.days }} · {{ p.left }} day{{ '' if p.left == 1 else 's' }} left
+  {%- else -%}{{ p.days }} day{{ '' if p.days == 1 else 's' }}{%- endif -%}
+{%- endmacro %}
+
+{# Credit card plan fields (010). Shown by app.js only when Payment = Paid by credit card on an expense. #}
+{% macro card_plan_fields(billing='this', installments=1, id='plan') %}
+<div class="card-plan field-wide" data-card-plan>
+  <div class="field"><label for="{{ id }}-billing">Billed in</label>
+    <select id="{{ id }}-billing" name="card_billing">
+      <option value="this" {{ 'selected' if billing != 'next' }}>Same month as the purchase</option>
+      <option value="next" {{ 'selected' if billing == 'next' }}>Next month</option>
+    </select></div>
+  <div class="field"><label for="{{ id }}-n">Installments</label>
+    <input id="{{ id }}-n" name="card_installments" type="number" min="1" max="36" step="1" value="{{ installments or 1 }}" inputmode="numeric"></div>
+  <span class="hint" data-card-preview aria-live="polite"></span>
+</div>
+{% endmacro %}
+
+{# Pending card amount under a Spent figure (feature 013). #}
+{% macro pending_note(r) %}{% if r.pending %}<div class="small pending-note">+ {{ r.pending|idr }} pending on card</div>{% endif %}{% endmacro %}
+
+{# Budget bar with a spent segment and a pending-on-card segment (feature 013). #}
+{% macro budget_bar(r) %}
+  {%- set sp = [r.spent_percent or 0, 100]|min -%}
+  {%- set all = [r.percent or 0, 100]|min -%}
+  <div class="bar" role="progressbar" aria-valuenow="{{ r.percent }}" aria-valuemin="0" aria-valuemax="100"
+       aria-label="{{ r.percent }}% used{% if r.pending %}, incl. {{ r.pending|idr }} pending on card{% endif %}">
+    <div class="bar-fill bar-{{ r.status }}" style="width: {{ sp }}%"></div>
+    {% if r.pending and all > sp %}<div class="bar-pending bar-{{ r.status }}" style="width: {{ all - sp }}%" title="{{ r.pending|idr }} pending on card"></div>{% endif %}
+  </div>
+{% endmacro %}
+
+{# Card items behind the pending amounts, and unpaid items of an ended period (feature 013). #}
+{% macro pending_list(summary, see_url=None) %}
+  {% if summary.pending_lines %}
+  <details class="pending-list"><summary>Pending on card this period: <b>{{ summary.pending_all|idr }}</b></summary>
+    <ul>{% for ln in summary.pending_lines %}
+      <li><span>{{ ln.label }} <span class="small muted">{{ ln.category_path }}</span>
+        {% if ln.carried %}<span class="badge badge-muted">carried from {{ ln.month|month_label }}</span>{% endif %}</span>
+        <span class="num">{{ ln.pending|idr }}{% if ln.paid %} <span class="small muted">({{ ln.paid|idr }} paid)</span>{% endif %}</span></li>
+    {% endfor %}</ul>
+    <p class="small muted">Card purchases count as spending when the bill is paid. Until then they show as pending against the budget of the period they're billed in.{% if see_url %} <a href="{{ see_url }}">See them in Transactions</a>{% endif %}</p>
+  </details>
+  {% elif summary.unpaid_notes %}
+  <details class="pending-list muted"><summary>Card items not paid in this period ({{ summary.unpaid_notes|length }})</summary>
+    <ul>{% for ln in summary.unpaid_notes %}
+      <li><span>{{ ln.label }} <span class="small">{{ ln.category_path }}</span></span>
+        <span class="num">{{ (ln.amount - ln.paid)|idr }} not paid in this period</span></li>
+    {% endfor %}</ul>
+    <p class="small">These now show as pending in the current period.</p>
+  </details>
+  {% endif %}
+{% endmacro %}
+
+{# Kebab (⋮) action menu (014b). Use with {% call kebab('Actions for X') %}<a class="kebab-item" ...>..</a>{% endcall %} #}
+{% macro kebab(label='More actions') %}
+<details class="kebab"><summary class="kebab-btn" aria-label="{{ label }}" title="{{ label }}">{{ icon('more') }}</summary>
+  <div class="kebab-menu">{{ caller() }}</div>
+</details>
+{% endmacro %}

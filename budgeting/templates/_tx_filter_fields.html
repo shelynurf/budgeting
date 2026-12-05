@@ -1,0 +1,29 @@
+{# Transactions filter controls (search excluded), shared by the list (desktop) and the Filters page (024). #}
+{% macro tx_filter_fields(view, category_id, origin, sort, direction, categories, sources, labels=False) %}
+{% if labels %}<label class="field"><span>Show</span>{% endif %}
+<select name="view" aria-label="Show">
+  <option value="">Selected period</option>
+  <option value="all" {{ 'selected' if view == 'all' }}>All transactions</option>
+  {% if periods_nav %}<option value="none" {{ 'selected' if view == 'none' }}>Not in any period</option>{% endif %}
+  {% if view == 'deleted' %}<option value="deleted" selected>Hidden by rules</option>{% endif %}
+</select>{% if labels %}</label><label class="field"><span>Category</span>{% endif %}
+<select name="category_id" aria-label="Category" data-combobox class="filter-combo">
+  <option value="" data-label="All categories">All categories</option>
+  {% for c in categories %}
+  <option value="{{ c.id }}" data-path="{{ c.path }}" data-depth="{{ c.depth }}" data-label="{{ c.name }}" data-note="{{ 'income' if c.type == 'income' }}" {{ 'selected' if category_id == c.id }}>{{ '  ' * c.depth }}{{ c.name }}</option>
+  {% endfor %}
+</select>{% if labels %}</label><label class="field"><span>Account</span>{% endif %}
+<select name="origin" aria-label="Account">
+  <option value="">All accounts</option>
+  <option value="manual" {{ 'selected' if origin == 'manual' }}>Manual only</option>
+  {% for s in sources %}
+  <option value="{{ s }}" {{ 'selected' if origin == s }}>{{ s }}</option>
+  {% endfor %}
+</select>{% if labels %}</label><label class="field"><span>Sort</span>{% endif %}
+<select name="sort" aria-label="Sort">
+  {% for key, d, label in (('date', 'desc', 'Newest first'), ('date', 'asc', 'Oldest first'), ('amount', 'desc', 'Largest amount'), ('amount', 'asc', 'Smallest amount'), ('category', 'asc', 'Category A–Z'), ('description', 'asc', 'Description A–Z'), ('origin', 'asc', 'Account A–Z')) %}
+  <option value="{{ key }}" data-dir="{{ d }}" {{ 'selected' if sort == key and direction == d }}>{{ label }}</option>
+  {% endfor %}
+</select>{% if labels %}</label>{% endif %}
+<input type="hidden" name="dir" value="{{ direction }}" data-sort-dir>
+{% endmacro %}

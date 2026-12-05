@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import google_g %}
+{% block title %}{{ 'Set password' if mode == 'setup' else 'Sign in' }}{% endblock %}
+{% block content %}
+<section class="card auth-card">
+  {% if mode == 'login' %}
+    <h1>Sign in</h1>
+    {% if message %}<div class="flash flash-error" role="alert">{{ message }}</div>{% endif %}
+    {% if google %}
+      <p class="muted">Sign in with the Google account the owner added to this budget.</p>
+      <a class="btn btn-google" href="{{ url_for('google_start', next=next or None) }}">{{ google_g() }}Sign in with Google</a>
+      {% if allow_password %}<div class="or-line"><span>or use the app password</span></div>{% endif %}
+    {% else %}
+      <p class="muted">This budget is shared on your local network. Enter the app password.</p>
+    {% endif %}
+    {% if allow_password %}
+    <form method="post" class="form-stack">
+      {{ csrf() }}
+      <div class="field"><label for="pw">Password</label>
+        <input id="pw" type="password" name="password" required {{ '' if google else 'autofocus' }} autocomplete="current-password"></div>
+      <div class="form-actions"><button class="btn {{ 'btn-primary' if not google }}" type="submit">Sign in with password</button></div>
+    </form>
+    {% endif %}
+    {% if google_configured and not google %}
+      <p class="muted small sign-note">Google sign-in works on the computer that runs the app (<code>http://localhost:8000</code>), and on phones once the app has a public HTTPS address.</p>
+    {% endif %}
+  {% elif mode == 'setup' %}
+    <h1>Set an app password</h1>
+    <p class="muted">The app is about to be reachable from other devices on your network. Choose a password
+      (at least 8 characters). It is stored hashed on this computer only.</p>
+    <form method="post" class="form-stack">
+      {{ csrf() }}
+      <div class="field"><label for="pw">Password</label>
+        <input id="pw" type="password" name="password" required minlength="8" autofocus autocomplete="new-password"></div>
+      <div class="field"><label for="pw2">Repeat password</label>
+        <input id="pw2" type="password" name="confirm" required minlength="8" autocomplete="new-password"></div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Save password</button></div>
+    </form>
+  {% elif mode == 'not_ready' %}
+    <h1>Sign-in isn't ready</h1>
+    <p>Google sign-in isn't set up on this budget yet. Ask the owner.</p>
+  {% else %}
+    <h1>Not set up yet</h1>
+    <p>The app password hasn't been created. Open the app on the computer that runs it
+      (<code>http://127.0.0.1</code>) to set it, then sign in here.</p>
+  {% endif %}
+</section>
+{% endblock %}

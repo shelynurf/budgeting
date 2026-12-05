@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, category_select, payment_select, card_plan_fields %}
+{% block title %}Edit transaction{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="link back" href="{{ next }}">← Back</a>
+    <h1>Edit transaction</h1>
+    <p class="muted">
+      {% if tx.source %}Imported from <strong>{{ tx.source }}</strong>. Editing it makes the statement row show as “Out of sync” on re-import.{% else %}Manual transaction{% endif %}
+      {% if tx.split_group %} · part of a split{% endif %}
+    </p>
+  </div>
+</div>
+<section class="card narrow">
+  <form method="post" class="form-stack tx-form" data-tx-form>
+    {{ csrf() }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field segmented" role="radiogroup" aria-label="Type">
+      <label><input type="radio" name="type" value="expense" {{ 'checked' if tx.type == 'expense' }}> Expense</label>
+      <label><input type="radio" name="type" value="income" {{ 'checked' if tx.type == 'income' }}> Income</label>
+    </div>
+    <div class="field"><label for="e-date">Date</label><input id="e-date" type="date" name="date" value="{{ tx.date }}" required></div>
+    <div class="field"><label for="e-amount">Amount (Rp)</label><input id="e-amount" name="amount" inputmode="decimal" value="{{ tx.amount|amount_input }}" required autocomplete="off"></div>
+    <div class="field"><label for="e-cat">Category</label>{{ category_select(categories, tx.category_id, id='e-cat') }}</div>
+    {% if tx.source or tx.description %}
+    <div class="field"><label for="e-desc">Statement description</label><input id="e-desc" name="description" value="{{ tx.description }}"></div>
+    {% endif %}
+    <div class="field"><label for="e-payment">Payment</label>
+      {{ payment_select('bill' if tx.card_payment else ('card' if tx.paid_by_card else 'none'), id='e-payment') }}
+      <span class="hint">Card purchases don't reduce a budget until the card bill payment is recorded; then the paid amount counts here, in this category.
+        A “Credit card bill payment” pays the card purchases that are due, oldest first; whatever is left (interest, fees, untracked purchases) counts under the Credit Card category.</span></div>
+    {{ card_plan_fields(tx.card_billing, tx.card_installments, id='e-plan') }}
+    <div class="field"><label for="e-note">Note</label><input id="e-note" name="note" value="{{ tx.note }}" autocomplete="off"></div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Save changes</button>
+      <a class="btn" href="{{ url_for('split_transaction', tx_id=tx.id, next=next) }}">Split…</a>
+      <a class="btn btn-ghost" href="{{ next }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

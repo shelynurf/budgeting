@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, status_badge, tree_label, tree_row_attrs, period_days, pending_note, budget_bar, pending_list %}
+{% from "_icons.html" import icon %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% if not selected_period %}
+<section class="empty-hero card">
+  <h1>Welcome to Budget</h1>
+  <p>Track your money by pay period: from payday up to the day before your next payday.</p>
+  <ol class="steps">
+    <li><a href="{{ url_for('periods_page') }}">Start your first period</a> on your last payday.</li>
+    <li><a href="{{ url_for('budgets_page') }}">Set budgets</a> for your expense categories.</li>
+    <li><a href="{{ url_for('import_page') }}">Import a statement</a> or <a href="{{ url_for('transactions') }}">add transactions</a>.</li>
+  </ol>
+  <a class="btn btn-primary" href="{{ url_for('periods_page') }}">Start a period</a>
+</section>
+{% else %}
+<h1 class="sr-only">Dashboard</h1>
+<p class="dash-sub muted">{{ selected_period.label }}{% if selected_period.name %} · {{ selected_period.dates }}{% endif %}{% if not selected_period.end %} · current period{% endif %}
+  · <span class="period-days">{{ period_days(selected_period) }}</span></p>
+
+{% if no_period %}
+<div class="flash flash-warning" role="status"><span>{{ no_period }} transaction(s) aren't in any period.
+  <a href="{{ url_for('transactions', view='none') }}">Review them</a> or <a href="{{ url_for('periods_page') }}">create a period</a>.</span></div>
+{% endif %}
+{% if upgrade_notice %}
+<div class="flash flash-info" role="status"><span>After the credit card update, card purchases count only when a card bill payment pays them. These periods changed:
+  {% for n in upgrade_notice %}<br>{{ n.label }}: expenses {{ n.before.expense|idr }} → {{ n.after.expense|idr }}{% endfor %}</span>
+  <form method="post" action="{{ url_for('dismiss_upgrade_notice') }}">{{ csrf() }}<button class="btn btn-sm" type="submit">Dismiss</button></form></div>
+{% endif %}
+
+{% set c = summary.card %}
+<section class="stats" aria-label="This period at a glance">
+  <div class="stat card" data-phone-href="{{ url_for('transactions', type='expense') }}">
+    <div class="stat-label">Spent so far</div>
+    <div class="stat-value">{{ summary.expense|idr }}</div>
+    <div class="stat-sub muted">Income received <span class="income">{{ summary.income|idr }}</span></div>
+    {% if owed_total %}<div class="stat-sub"><a href="{{ url_for('owed_page') }}">Friends owe you {{ owed_total|idr }}</a></div>{% endif %}
+  </div>
+  <div class="stat card" data-phone-href="{{ url_for('budgets_page') }}">
+    <div class="stat-label">Budget left</div>
+    {% if summary.total_budget %}
+    <div class="stat-value {{ 'expense' if summary.total_remaining < 0 }}">{{ summary.total_remaining|idr }}</div>
+    <div class="stat-sub muted">of {{ summary.total_budget|idr }}{% if summary.total_pending %} · after {{ summary.total_pending|idr }} pending on card{% endif %}</div>
+    {% else %}
+    <div class="stat-value muted">-</div>
+    <div class="stat-sub"><a href="{{ url_for('budgets_page') }}">Set budgets</a></div>
+    {% endif %}
+  </div>
+  <div class="stat card" data-phone-href="{{ url_for('budgets_page') }}">
+    <div class="stat-label">Left of income</div>
+    {% if summary.max %}
+    <div class="stat-value {{ 'expense' if summary.max.left < 0 else 'income' }}">{{ summary.max.left|idr }}</div>
+    {% if summary.max.overspent %}<div class="stat-sub expense">Overspent by {{ (-summary.max.left)|idr }}</div>
+    {% else %}<div class="stat-sub muted">Max budget {{ summary.max.max_budget|idr }}</div>{% endif %}
+    {% else %}
+    <div class="stat-value muted">-</div>
+    <div class="stat-sub"><a href="{{ url_for('budgets_page') }}">Set expected income</a></div>
+    {% endif %}
+  </div>
+  {%- set pend_url = url_for('transactions', period=selected_period.id, card='pending') if selected_period else url_for('transactions', card='pending') %}
+  <div class="stat card" data-phone-href="{{ pend_url }}">
+    <div class="stat-label"><span class="badge badge-card">card</span><a class="stat-link" href="{{ pend_url }}">Credit card bill</a></div>
+    {% if c.due or c.carried %}
+    <div class="stat-value">{{ (c.due + c.carried)|idr }}</div>
+    <div class="stat-sub muted">paid {{ c.paid|idr }} · awaiting {{ c.awaiting|idr }}</div>
+    {% else %}
+    <div class="stat-value muted">-</div>
+    <div class="stat-sub muted">{% if c.bought %}{{ c.bought|idr }} bought on the card{% else %}Nothing due this period{% endif %}</div>
+    {% endif %}
+  </div>
+</section>
+
+{% if attention %}
+{% set over = attention|selectattr('status', 'equalto', 'exceeded')|list %}
+<div class="attention {{ 'is-danger' if over }}" role="status">{{ icon('alert') }}
+  <div><b class="attention-title">{{ attention|length }} {{ 'thing needs' if attention|length == 1 else 'things need' }} attention.</b>
+    {% for r in attention[:6] -%}
+    <a href="{{ url_for('transactions', category_id=r.category_id) }}">{{ r.path }}</a>
+    {%- if r.status == 'exceeded' %} is over budget ({{ r.percent }}%{% if r.pending %} including card purchases awaiting the bill{% endif %}).
+    {%- elif r.pending %} is at {{ r.percent }}% including card purchases awaiting the bill.
+    {%- else %} has used {{ r.percent }}% of its budget.{% endif %}
+    {% endfor %}{% if attention|length > 6 %}And {{ attention|length - 6 }} more.{% endif %}</div>
+</div>
+{% endif %}
+{% if c.awaiting and selected_period.end and selected_period.end < today %}
+<div class="attention" role="status">{{ icon('card') }}<div>{{ c.awaiting|idr }} of card spending is waiting for a bill payment. Record the card bill payment when it is paid.</div></div>
+{% endif %}
+{% set charts_html %}{% include "_charts.html" %}{% endset %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Spending by category</h2>
+    <div class="actions">
+      <div class="legend" aria-hidden="true"><span><span class="sw sw-spent"></span>Spent</span><span><span class="sw sw-pend"></span>Pending on card</span></div>
+      {% if summary.rows|selectattr('has_children')|list %}
+      <button type="button" class="btn btn-sm btn-ghost" data-tree-all="expand" data-tree-target="dashboard-tree">Expand all</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-tree-all="collapse" data-tree-target="dashboard-tree">Collapse all</button>
+      {% endif %}
+    </div>
+  </div>
+  {% if summary.rows %}
+  <div class="cat-rows" data-tree id="dashboard-tree" data-tree-start-collapsed data-tree-key="dashboard">
+    {% for r in summary.rows if r.budget or r.used %}
+    <div class="cat-row depth-{{ [r.depth, 3]|min }} status-{{ r.status }}" {{ tree_row_attrs(r.category_id, r.ancestors) }} data-phone-href="{{ url_for('budget_detail', cat_id=r.category_id, period=selected_period.id) }}">
+      <div class="cat-name-col">{{ tree_label(r.category_id, r.depth, r.has_children, r.name, url_for('transactions', category_id=r.category_id)) }}
+        <div class="cat-meta">{% if r.budget %}Budget {{ r.budget|idr }}{% else %}No budget{% endif %}</div></div>
+      <div class="cat-bar-col">
+        {% if r.budget %}{{ budget_bar(r) }}{% endif %}
+        <div class="cat-meta">Spent {{ r.spent|idr }}{% if r.has_children and r.own %} ({{ r.own|idr }} directly){% endif %}
+          {%- if r.pending %} · <span class="pending-note">+ {{ r.pending|idr }} pending on card</span>{% endif %}</div>
+      </div>
+      <div class="cat-left-col">
+        {% if r.remaining is none %}<div class="cat-left muted">-</div>
+        {% elif r.remaining == 0 %}<div class="cat-left full-text">{{ 0|idr }} left</div>
+        {% elif r.remaining < 0 %}<div class="cat-left expense">{{ (-r.remaining)|idr }} over</div>
+        {% else %}<div class="cat-left">{{ r.remaining|idr }} left</div>{% endif %}
+        {{ status_badge(r.status, r.percent, r.pending > 0) }}
+        {% if r.child_alert %}<span class="badge child-alert {{ 'badge-danger' if r.child_alert == 'exceeded' else 'badge-warning' }}"
+          title="A subcategory {{ 'is over budget' if r.child_alert == 'exceeded' else 'has reached 80% of its budget' }}">⚠ subcategory {{ 'over budget' if r.child_alert == 'exceeded' else 'at 80%+' }}</span>{% endif %}
+      </div>
+    </div><!--/row-->
+    {% endfor %}
+  </div>
+  {% set quiet = summary.rows|rejectattr('budget')|rejectattr('used')|selectattr('depth', 'equalto', 0)|list %}
+  {% if quiet %}<p class="small muted quiet-cats">No budget and nothing spent: {% for r in quiet %}{{ r.name }}{{ ', ' if not loop.last }}{% endfor %}.
+    <a href="{{ url_for('budgets_page') }}">Edit budgets</a></p>{% endif %}
+  {{ pending_list(summary, pend_url) }}
+  {% else %}
+  <p class="muted">No expense categories yet. <a href="{{ url_for('categories_page') }}">Add one</a>.</p>
+  {% endif %}
+</section>
+
+<div class="dash-grid">
+  <section class="card">
+    <div class="card-head"><h2>Recent transactions</h2><a class="link" href="{{ url_for('transactions') }}">See all</a></div>
+    {% if recent %}
+    <ul class="recent">
+      {% for t in recent %}
+      <li id="row-{{ t.id }}" data-phone-href="{{ url_for('transaction_detail', tx_id=t.id, next=request.full_path ~ '#row-' ~ t.id) }}"><div class="r-main"><div class="r-title"><a href="{{ url_for('edit_transaction', tx_id=t.id, next=request.full_path ~ '#row-' ~ t.id) }}">{{ t.note or t.description or '(no description)' }}</a></div>
+        <div class="muted small">{{ paths.get(t.category_id, '-') }} · {{ t.date|nice_date }}</div></div>
+        {% if t.paid_by_card and not t.card_payment and card.purchases.get(t.id) %}<span class="badge badge-card">{{ card.purchases[t.id].text }}</span>
+        {% elif t.card_payment %}<span class="badge badge-card">Card bill</span>{% endif %}
+        <span class="r-amt {{ 'income' if t.type == 'income' }}">{{ '+' if t.type == 'income' else '−' }} {{ t.amount|idr }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No transactions in this period yet.</p>{% endif %}
+  </section>
+  {% set maxb = summary.max %}{% set income = summary.income_rows %}
+  <section class="card max-budget dash-max" aria-label="Max budget" data-phone-href="{{ url_for('budgets_page') }}">
+    <h2>Max budget</h2>
+    {% if not maxb %}
+    <p class="muted">Your expense budgets compared with this period's income. <a href="{{ url_for('budgets_page') }}">Set expected income</a> to see it.</p>
+    {% else %}
+    {% set lvl = {0: 'ok', 80: 'warning', 100: 'full', 101: 'exceeded'}[maxb.level] %}
+    <p class="sub muted">Your expense budgets compared with this period's income.</p>
+    {% set sp = [maxb.percent, 100]|min %}
+    {% set cp = ([((maxb.spent + maxb.committed) * 100 // maxb.max_budget) if maxb.max_budget else 100, 100]|min) - sp %}
+    <div class="bar bar-lg" role="img" aria-label="{{ maxb.percent }}% of income spent{% if maxb.committed %}, plus {{ maxb.committed|idr }} committed on card{% endif %}">
+      <div class="bar-fill bar-{{ lvl }}" style="width: {{ sp }}%"></div>
+      {% if maxb.committed and cp > 0 %}<div class="bar-pending" style="width: {{ cp }}%"></div>{% endif %}
+      {% if maxb.budgeted_percent is not none %}<div class="bar-mark" style="left: {{ [maxb.budgeted_percent, 100]|min }}%" title="Budgets use {{ maxb.budgeted_percent }}%"></div>{% endif %}
+    </div>
+    <dl class="mb-grid">
+      <dt>Max budget (income)</dt><dd><b>{{ maxb.max_budget|idr }}</b></dd>
+      <dt>Budgeted expenses</dt><dd>{{ maxb.budgeted|idr }}</dd>
+      {% if maxb.over_allocated %}<dt>Over-allocated by</dt><dd><b class="expense">{{ (-maxb.unallocated)|idr }}</b></dd>
+      {% else %}<dt>Unallocated</dt><dd><b class="income">{{ maxb.unallocated|idr }}</b></dd>{% endif %}
+      <dt>Spent so far</dt><dd>{{ maxb.spent|idr }} <span class="small muted">({{ maxb.percent }}%)</span></dd>
+      {% if maxb.committed %}<dt>Committed on card</dt><dd><span class="pending-note">{{ maxb.committed|idr }}</span></dd>
+      <dt>Left after card</dt><dd class="{{ 'expense' if maxb.will_overspend }}">{{ maxb.left_after_card|idr }}</dd>{% endif %}
+      {% if income and income.short_total %}<dt>Expected income not yet received</dt><dd>{{ income.short_total|idr }}</dd>{% endif %}
+    </dl>
+    {% if maxb.will_overspend %}<p class="small expense">Will be overspent once card bills are paid.</p>{% endif %}
+    {% endif %}
+  </section>
+</div>
+
+{% if c.due or c.carried or c.bought %}
+<details class="card charts-toggle" data-remember="dashboard-card">
+  <summary>{{ icon('card') }}Credit card items <span class="muted small">· what this period's bill pays</span></summary>
+  {% include "_card_panel.html" %}
+</details>
+{% endif %}
+
+{% if charts_html|trim %}
+<details class="card charts-toggle" data-remember="dashboard-charts">
+  <summary>{{ icon('chart') }}Charts <span class="muted small">· expenses by category, budget vs actual</span></summary>
+  {{ charts_html }}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

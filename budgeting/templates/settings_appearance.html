@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Settings · Appearance{% endblock %}
+{% block content %}
+{% include "_settings_tabs.html" %}
+<section class="card">
+  <h2>Theme</h2>
+  <p class="muted small">Saved on this device only, so your phone and computer can differ.</p>
+  <form method="post" action="{{ url_for('save_ui') }}" class="theme-opts" data-theme-picker>{{ csrf() }}
+    <input type="hidden" name="next" value="{{ url_for('settings_appearance') }}">
+    {% for value, label in (('system', 'System'), ('light', 'Light'), ('dark', 'Dark')) %}
+    <button type="submit" name="theme" value="{{ value }}" class="theme-opt {{ 'on' if ui.theme == value }}" aria-pressed="{{ 'true' if ui.theme == value else 'false' }}">
+      <span class="prev prev-{{ value }}" aria-hidden="true"><span class="prev-side"></span><span class="prev-main"><span class="prev-line a"></span><span class="prev-line b"></span></span></span>
+      <b>{{ label }}</b><span class="muted small">{{ {'system': 'Follows your device', 'light': 'Always light', 'dark': 'Always dark'}[value] }}</span>
+    </button>
+    {% endfor %}
+  </form>
+</section>
+<section class="card">
+  <h2>Menu</h2>
+  <form method="post" action="{{ url_for('save_ui') }}" class="setting-list">{{ csrf() }}
+    <input type="hidden" name="next" value="{{ url_for('settings_appearance') }}">
+    <input type="hidden" name="collapsed" value="{{ '0' if ui.collapsed else '1' }}">
+    <div class="switch-row"><div><b>Hide the menu</b><div class="muted small">Only icons show; point at one to see its name. On phones the menu is always behind the Menu button.</div></div>
+      <button class="switch {{ 'on' if ui.collapsed }}" type="submit" role="switch" aria-checked="{{ 'true' if ui.collapsed else 'false' }}" aria-label="Hide the menu"><span class="knob"></span></button></div>
+  </form>
+</section>
+{% endblock %}

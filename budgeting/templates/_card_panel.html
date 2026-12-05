@@ -1,0 +1,25 @@
+{# Credit card panel for one period (feature 010). Needs summary.card. #}
+{% set c = summary.card %}
+{% if c.due or c.carried or c.bought %}
+<section class="card card-panel" aria-label="Credit card">
+  {% if c.due or c.carried %}
+  <p><b>Credit card bill this period: {{ (c.due + c.carried)|idr }}</b> · paid {{ c.paid|idr }} · awaiting {{ c.awaiting|idr }}
+    {% if c.carried %}<span class="muted">(incl. {{ c.carried|idr }} carried from earlier months)</span>{% endif %}</p>
+  {% if c.awaiting and selected_period and selected_period.end and selected_period.end < today %}
+  <p class="flash flash-warning">{{ c.awaiting|idr }} of card spending is waiting for a bill payment. Record the card bill payment when it is paid.</p>
+  {% endif %}
+  <details><summary>Card items</summary>
+    <ul class="card-lines">
+    {% for l in c.lines %}
+      <li><span>{{ l.label }}{% if l.carried %} <span class="badge badge-muted">{{ l.month|month_label }}</span>{% endif %}</span>
+        <span class="num">{{ l.amount|idr }}</span>
+        {% if l.status == 'paid' %}<span class="badge badge-ok">paid{% if l.paid_on %} on {{ l.paid_on|nice_date }}{% endif %} ✓</span>
+        {% elif l.status == 'partly' %}<span class="badge badge-warning">{{ l.paid|idr }} of {{ l.amount|idr }} paid</span>
+        {% else %}<span class="badge badge-muted">awaiting bill</span>{% endif %}</li>
+    {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% if c.bought %}<p class="muted small">Bought on the card this period: {{ c.bought|idr }}. It counts in its categories when a card bill payment pays it.</p>{% endif %}
+</section>
+{% endif %}

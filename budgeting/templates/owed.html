@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, kebab %}
+{% from "_icons.html" import icon %}
+{% from "_repay_form.html" import repay_form with context %}
+{% block title %}Owed to me{% endblock %}
+{% macro tx_link(tx_id, text, cls='') -%}
+<a class="{{ cls }}" href="{{ url_for('transactions', view='all') }}#row-{{ tx_id }}"
+   data-phone-href="{{ url_for('transaction_detail', tx_id=tx_id, next=url_for('owed_page')) }}">{{ text }}</a>
+{%- endmacro %}
+{% macro share_card(s, loop_id, extra=False) %}
+<section id="share-{{ s.id }}" class="card owed-card {{ 'is-settled' if not s.owed }}"{% if extra %} data-more hidden{% endif %}>
+  {% if s.owed %}<a class="repay-plus" href="{{ url_for('owed_repay_page', share_id=s.id) }}" data-open-details="repay-{{ s.id }}"
+     data-phone-href="{{ url_for('owed_repay_page', share_id=s.id) }}" aria-label="Record repayment for {{ s.name }}" title="Record repayment">{{ icon('plus') }}</a>{% endif %}
+  <div class="card-head">
+    <div><h2>{{ tx_link(s.tx_id, s.name, 'owed-tx-link') }}</h2>
+      <div class="cat-meta">{{ tx_link(s.tx_id, s.date|nice_date) }} ·
+        {% if s.group %}friends' share of {{ s.purchase_total|idr }}{% else %}{{ s.note or s.description or 'Shared purchase' }} · saved per person{% endif %}</div></div>
+    <div class="owed-head-right">
+      {% if s.owed %}<span class="amt income">{{ s.owed|idr }} left</span>
+      {% elif s.status == 'forgiven' %}<span class="badge badge-muted">forgiven</span>
+      {% else %}<span class="badge badge-ok">all paid ✓</span>{% endif %}
+      {% if s.owed or s.status == 'forgiven' %}
+      {% call kebab('Actions for ' ~ s.name) %}
+        {% if s.owed %}
+        <form method="post" action="{{ url_for('forgive_share', share_id=s.id) }}" data-confirm="Forgive the {{ s.owed|idr }} still owed for {{ s.name }}? It stays as your expense.">
+          {{ csrf() }}<input type="hidden" name="on" value="1">
+          <button class="kebab-item" type="submit">{{ icon('restore', 'ic-sm') }}Forgive the rest</button>
+        </form>
+        {% elif s.status == 'forgiven' %}
+        <form method="post" action="{{ url_for('forgive_share', share_id=s.id) }}">{{ csrf() }}<input type="hidden" name="on" value="0">
+          <button class="kebab-item" type="submit">{{ icon('restore', 'ic-sm') }}Undo forgive</button></form>
+        {% endif %}
+      {% endcall %}
+      {% endif %}
+    </div>
+  </div>
+  {% set pct = (s.repaid * 100 // s.amount) if s.amount else 0 %}
+  <div class="bar" role="img" aria-label="{{ pct }}% paid back"><div class="bar-fill" style="width: {{ [pct, 100]|min }}%"></div></div>
+  <div class="small muted">{{ s.repaid|idr }} of {{ s.amount|idr }} paid back · {{ s.pays|length }} repayment{{ '' if s.pays|length == 1 else 's' }}</div>
+  <ul class="pay-list" id="pays-{{ s.id }}">
+    {% for p in s.pays %}
+    <li{% if loop.index > 3 %} data-more hidden{% endif %}><span><b>{{ p.from_name or p.person or 'Friend' }}</b> <span class="muted">· {{ tx_link(p.tx_id, p.date|nice_date) }} · {{ p.note or p.description or ('imported transfer' if p.statement_row_id else 'recorded') }}</span></span>
+      {{ tx_link(p.tx_id, '+ ' ~ (p.amount|idr), 'income pay-amt') }}</li>
+    {% else %}<li class="muted small">No repayments yet.</li>{% endfor %}
+  </ul>
+  {% if s.pays|length > 3 %}<button type="button" class="link-btn show-all" data-show-all="pays-{{ s.id }}">Show all {{ s.pays|length }} repayments</button>{% endif %}
+  {% if s.owed %}
+  <details class="repay-box" id="repay-{{ s.id }}"{% if reopen == s.id %} open{% endif %}>
+    <summary class="repay-sum">Record repayment</summary>
+    {{ repay_form(s, loop_id, true) }}
+  </details>
+  {% endif %}
+</section>
+{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>Owed to me</h1>
+  <p class="muted">Shared purchases friends are still paying back. Each purchase is one debt; any number of friends can pay into it.</p></div></div>
+
+<section class="stats stats-3" aria-label="Totals">
+  <div class="stat card"><div class="stat-label">Friends owe you</div><div class="stat-value {{ 'income' if total }}">{{ total|idr }}</div>
+    <div class="stat-sub muted">{{ open_shares|length }} purchase{{ '' if open_shares|length == 1 else 's' }} open</div></div>
+</section>
+
+{% if not open_shares and not settled %}
+<section class="card"><p class="muted">Nothing shared yet. On Transactions, open a purchase's ⋮ menu and choose <b>Share with friends</b>.</p></section>
+{% endif %}
+
+<div class="owed-grid" id="owed-open">
+{% for s in open_shares %}{{ share_card(s, s.id, loop.index > 3) }}{% endfor %}
+</div>
+{% if open_shares|length > 3 %}<p class="show-all-row"><button type="button" class="btn show-all" data-show-all="owed-open">Show all ({{ open_shares|length }})</button></p>{% endif %}
+{% if settled %}
+<details class="settled-section"><summary class="small muted">Settled ({{ settled|length }})</summary>
+  <div class="owed-grid" id="owed-settled">{% for s in settled %}{{ share_card(s, s.id, loop.index > 3) }}{% endfor %}</div>
+  {% if settled|length > 3 %}<p class="show-all-row"><button type="button" class="btn show-all" data-show-all="owed-settled">Show all ({{ settled|length }})</button></p>{% endif %}
+</details>
+{% endif %}
+{% endblock %}

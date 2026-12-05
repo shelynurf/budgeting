@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, kebab %}
+{% from "_icons.html" import icon %}
+{% block title %}Settings · Sign-in{% endblock %}
+{% block content %}
+{% include "_settings_tabs.html" %}
+<section class="card signin-status {{ 'is-on' if ready else 'is-off' }}">
+  <div>
+    <h2>Google sign-in is {{ 'on' if ready else 'off' }}</h2>
+    {% if ready %}
+      <p class="muted">You (<b>{{ cfg.owner_email }}</b>) and the members below can sign in with Google.
+        {% if not lan %}It is used when the app runs in network mode (<code>serve-lan.ps1</code>).{% endif %}</p>
+    {% else %}
+      <p class="muted">Missing: {{ missing|join(', ') }}. Fill them in below. The app password keeps working meanwhile.</p>
+    {% endif %}
+  </div>
+  <span class="badge {{ 'badge-ok' if ready else 'badge-muted' }}">{{ 'on' if ready else 'off' }}</span>
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2>Google settings</h2>
+    {% if can_edit %}
+    <p class="muted small">From your Google OAuth client (Web application). Saved in <code>data/google.json</code> on this computer only.</p>
+    <form method="post" action="{{ url_for('save_google_settings') }}" class="form-stack" autocomplete="off">{{ csrf() }}
+      <div class="field"><label for="g-owner">Your Google email (owner)</label>
+        <input id="g-owner" name="owner_email" type="email" value="{{ form.owner_email if form else cfg.owner_email }}" placeholder="you@gmail.com" required></div>
+      <div class="field"><label for="g-id">Client ID</label>
+        <input id="g-id" name="client_id" value="{{ form.client_id if form else cfg.client_id }}" placeholder="….apps.googleusercontent.com" spellcheck="false"></div>
+      <div class="field"><label for="g-secret">Client secret</label>
+        <input id="g-secret" name="client_secret" type="password" placeholder="{{ ('Saved (' ~ secret_mask ~ '). Leave empty to keep it.') if secret_mask else 'Paste the client secret' }}" autocomplete="new-password" spellcheck="false"></div>
+      <div class="field"><label for="g-url">Public address <span class="muted">(optional, later)</span></label>
+        <input id="g-url" name="public_url" value="{{ form.public_url if form else cfg.public_url }}" placeholder="https://your-pc.your-tailnet.ts.net" spellcheck="false">
+        <p class="muted small">Only when the app gets an HTTPS address that phones can open. Leave empty for now.</p></div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Save Google settings</button></div>
+    </form>
+    {% else %}
+    <p class="muted">For safety, Google settings can only be changed on the computer that runs the app. Open <code>http://localhost:8000/settings/sign-in</code> there.</p>
+    <dl class="kv">
+      <dt>Owner</dt><dd>{{ cfg.owner_email or '—' }}</dd>
+      <dt>Client ID</dt><dd>{{ cfg.client_id or '—' }}</dd>
+      <dt>Client secret</dt><dd>{{ secret_mask or '—' }}</dd>
+      <dt>Public address</dt><dd>{{ cfg.public_url or '—' }}</dd>
+    </dl>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Add these to Google</h2>
+    <p class="muted small">In Google Cloud Console › Credentials › your OAuth client › <b>Authorized redirect URIs</b>, add:</p>
+    <ul class="uri-list">
+      {% for u in uris %}
+      <li><code>{{ u }}</code><button type="button" class="btn btn-sm btn-ghost" data-copy="{{ u }}">Copy</button></li>
+      {% endfor %}
+    </ul>
+    <p class="muted small">While the consent screen is in <b>Testing</b>, add yourself and every member under <b>Test users</b> too. Step-by-step guide: README › Google sign-in.</p>
+  </section>
+</div>
+
+<section class="card" id="members">
+  <div class="card-head"><h2>Members</h2><span class="muted small">{{ members|length }} member{{ '' if members|length == 1 else 's' }}</span></div>
+  <p class="muted small">Family who can sign in with their own Google account. They can use every budget page, but not these sign-in settings, the app password or "Sign out all".</p>
+  <form method="post" action="{{ url_for('add_member') }}" class="inline-form member-add">{{ csrf() }}
+    <div class="field"><label for="m-email">Google email</label><input id="m-email" name="email" type="email" placeholder="family@gmail.com" required autocomplete="off"></div>
+    <button class="btn btn-primary" type="submit">{{ icon('plus', 'ic-sm') }}Add member</button>
+  </form>
+  {% if members %}
+  <div class="member-list">
+    {% for m in members %}
+    <div class="list-row">
+      <span class="avatar" aria-hidden="true">{{ (m.display_name or m.name or m.email)[:1]|upper }}</span>
+      <div class="tx-main"><div class="tx-title">{{ m.display_name or m.name or m.email }}</div>
+        <div class="cat-meta">{% if m.display_name or m.name %}{{ m.email }} · {% endif %}added {{ m.added_at[:10]|nice_date }} · {{ ('last sign-in ' ~ (m.last_login_at[:10]|nice_date)) if m.last_login_at else 'not signed in yet' }}</div></div>
+      {% call kebab('Actions for ' ~ m.email) %}
+        <form method="post" action="{{ url_for('remove_member') }}" data-confirm="Remove {{ m.email }}? They lose access on their next page load.">
+          {{ csrf() }}<input type="hidden" name="email" value="{{ m.email }}">
+          <button class="kebab-item danger" type="submit">{{ icon('trash', 'ic-sm') }}Remove</button>
+        </form>
+      {% endcall %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">No members yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

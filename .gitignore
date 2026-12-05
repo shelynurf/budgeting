@@ -1,0 +1,47 @@
+# --- Personal data: never commit ---
+# data/ holds budget.db, budget.backup-*.db, google.json (Google OAuth secret),
+# session.key, access.json (LAN password hash) and mutations/
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite*
+# real bank statements and any exports/imports
+samples/
+uploads/
+imports/
+*.pdf
+*.csv
+*.xlsx
+*.xls
+# local code backups, kept on disk only
+backup-*/
+*.tgz
+*.zip
+# secrets, wherever they end up
+google.json
+client_secret*.json
+access.json
+session.key
+*.key
+*.pem
+.env
+.env.*
+
+# --- Local tooling / caches ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+.claude/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# --- Not shared: Spec Kit specs and tooling ---
+specs/
+.specify/

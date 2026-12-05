@@ -1,0 +1,19 @@
+{# Playground planned item form (010), shared by the Playground and its phone pages (024). #}
+{% from "_macros.html" import csrf, category_select %}
+{% macro item_form(action, item=None, ym=None, idp='new') %}
+<form method="post" action="{{ action }}" class="pg-form">
+  {{ csrf() }}<input type="hidden" name="from" value="{{ start }}">
+  <div class="field"><label for="{{ idp }}-month">Month</label>
+    <input id="{{ idp }}-month" type="month" name="first_month" value="{{ item.first_month if item else ym }}" required></div>
+  <div class="field"><label for="{{ idp }}-cat">Category</label>
+    {{ category_select(categories, item.category_id if item else None, id=idp ~ '-cat') }}</div>
+  <div class="field"><label for="{{ idp }}-amount">Amount (Rp)</label>
+    <input id="{{ idp }}-amount" name="amount" inputmode="decimal" required autocomplete="off" value="{{ item.amount|amount_input if item else '' }}"></div>
+  <div class="field"><label for="{{ idp }}-months">Spread over … months</label>
+    <input id="{{ idp }}-months" name="months" type="number" min="1" max="36" value="{{ item.months if item else 1 }}" inputmode="numeric"></div>
+  <div class="field field-wide"><label for="{{ idp }}-note">Note <span class="muted">(optional)</span></label>
+    <input id="{{ idp }}-note" name="note" value="{{ item.note if item else '' }}" autocomplete="off"></div>
+  <label class="check"><input type="checkbox" name="draft" value="1" {{ 'checked' if item and item.draft }}> Draft (what-if): show it, but don't count it in budgets</label>
+  <div class="form-actions"><button class="btn btn-primary" type="submit">{{ 'Save' if item else 'Add' }}</button></div>
+</form>
+{% endmacro %}

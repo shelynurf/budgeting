@@ -1,0 +1,11 @@
+{# Settings header and tabs (feature 014). Needs `tab`: account | appearance | rules | signin (017, owner only). #}
+{% from "_icons.html" import icon %}
+<div class="page-head">
+  <div><h1>Settings</h1><p class="muted">Profile, how the app looks on this device, import rules{{ ' and who can sign in' if role == 'owner' }}.</p></div>
+</div>
+<nav class="tabs" aria-label="Settings">
+  <a class="tab {{ 'on' if tab == 'account' }}" href="{{ url_for('settings_account') }}" {% if tab == 'account' %}aria-current="page"{% endif %}>{{ icon('user', 'ic-sm') }}Profile &amp; account</a>
+  <a class="tab {{ 'on' if tab == 'appearance' }}" href="{{ url_for('settings_appearance') }}" {% if tab == 'appearance' %}aria-current="page"{% endif %}>{{ icon('palette', 'ic-sm') }}Appearance</a>
+  {% if role == 'owner' %}<a class="tab {{ 'on' if tab == 'signin' }}" href="{{ url_for('settings_signin') }}" {% if tab == 'signin' %}aria-current="page"{% endif %}>{{ icon('key', 'ic-sm') }}Sign-in</a>{% endif %}
+  <a class="tab {{ 'on' if tab == 'rules' }}" href="{{ url_for('rules_page') }}" {% if tab == 'rules' %}aria-current="page"{% endif %}>{{ icon('rules', 'ic-sm') }}Rules</a>
+</nav>

@@ -1,0 +1,12 @@
+{% from "_macros.html" import csrf %}
+{% macro repay_form(s, loop_id, closable=False) %}
+  <form method="post" action="{{ url_for('record_repayment') }}" class="repay-form">
+    {{ csrf() }}<input type="hidden" name="share_id" value="{{ s.id }}">{% if not closable %}<input type="hidden" name="page" value="1">{% endif %}
+    <div class="field"><label for="r-amt-{{ loop_id }}">Amount (Rp)</label><input id="r-amt-{{ loop_id }}" name="amount" inputmode="decimal" value="{{ s.owed|amount_input }}" required autocomplete="off"></div>
+    <div class="field"><label for="r-from-{{ loop_id }}">From <span class="muted">(optional)</span></label><input id="r-from-{{ loop_id }}" name="from_name" maxlength="40" placeholder="e.g. Andi" value="{{ s.person }}" autocomplete="off"></div>
+    <div class="field"><label for="r-date-{{ loop_id }}">Date</label><input id="r-date-{{ loop_id }}" type="date" name="date" value="{{ today }}" required></div>
+    <div class="repay-actions"><button class="btn btn-primary" type="submit">Save</button>
+      {% if closable %}<button class="btn" type="button" data-close-details>Cancel</button>{% else %}<a class="btn" href="{{ url_for('owed_page') }}#share-{{ s.id }}">Cancel</a>{% endif %}</div>
+    <p class="small muted">Already imported the transfer? On Transactions, open it and choose <b>Link as repayment…</b>, then pick this purchase.</p>
+  </form>
+{% endmacro %}

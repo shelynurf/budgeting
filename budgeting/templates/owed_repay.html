@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% from "_repay_form.html" import repay_form with context %}
+{% block title %}Record repayment{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Record repayment</h1></div></div>
+<p><a class="back-link" href="{{ url_for('owed_page') }}#share-{{ s.id }}">‹ Owed to me</a></p>
+<section class="card owed-card repay-page">
+  <p class="bud-title"><b>{{ s.name }}</b></p>
+  <div class="cat-meta">{{ s.date|nice_date }} · <span class="income">{{ s.owed|idr }} left</span> of {{ s.amount|idr }}</div>
+  {{ repay_form(s, 'p') }}
+</section>
+{% endblock %}

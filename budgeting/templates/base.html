@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"{% if ui.theme in ('light', 'dark') %} data-theme="{{ ui.theme }}"{% endif %}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Budget{% endblock %} · Budget</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Budget">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  {% if ui.theme == 'dark' %}<meta name="theme-color" content="#171d1b">
+  {% elif ui.theme == 'light' %}<meta name="theme-color" content="#ffffff">
+  {% else %}<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171d1b" media="(prefers-color-scheme: dark)">{% endif %}
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230f766e'/><text x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'>Rp</text></svg>">
+</head>
+{% from "_icons.html" import icon %}
+{% set ep = request.endpoint %}
+{% set signed_in = not config.LOGIN_REQUIRED or session.authed %}
+<body id="top" class="{{ 'nav-collapsed' if ui.collapsed }} {{ 'no-nav' if not signed_in }}">
+{% if signed_in %}
+{# Phones: the sidebar opens from the Menu button (pure CSS checkbox toggle, no JS needed). #}
+<input type="checkbox" id="menu-toggle" class="menu-toggle" aria-controls="main-nav">
+{% endif %}
+<div class="shell">
+  {% if signed_in %}
+  <aside class="side" id="main-nav" aria-label="Main menu">
+    <a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">Rp</span><span class="brand-name lbl">Budget</span></a>
+    <nav class="nav-scroll" aria-label="Pages">
+      {% for item in nav_items %}
+      {% if item.group %}<div class="nav-label lbl">{{ item.group }}</div>{% endif %}
+      <a href="{{ url_for(item.endpoint) }}" class="nav-item {{ 'active' if ep in item.active }}" title="{{ item.label }}"
+         {% if ep in item.active %}aria-current="page"{% endif %}>{{ icon(item.icon) }}<span class="lbl">{{ item.label }}</span>
+        {% if item.count %}<span class="nav-count{{ ' nav-count-info' if item.count_kind == 'owed' }}" title="{{ item.count }} {{ 'shared purchase(s) still owed' if item.count_kind == 'owed' else 'over budget' }}">{{ item.count }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <div class="side-foot">
+      {% if display_name %}<a href="{{ url_for('settings_account') }}" class="nav-item side-user" title="{{ display_name }}"><span class="avatar" aria-hidden="true">{{ display_name[:1]|upper }}</span><span class="lbl">{{ display_name }}</span></a>{% endif %}
+      <a href="{{ url_for('settings_account') }}" class="nav-item {{ 'active' if ep in ('settings_account', 'settings_appearance', 'rules_page', 'settings_signin') }}" title="Settings"
+         {% if ep in ('settings_account', 'settings_appearance', 'rules_page', 'settings_signin') %}aria-current="page"{% endif %}>{{ icon('settings') }}<span class="lbl">Settings</span></a>
+      {% if config.LOGIN_REQUIRED %}
+      <form method="post" action="{{ url_for('logout') }}" class="logout-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="nav-item" type="submit" title="Sign out">{{ icon('logout') }}<span class="lbl">Sign out</span></button>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('save_ui') }}" class="collapse-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="collapsed" value="{{ '0' if ui.collapsed else '1' }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="nav-item collapse-btn" type="submit" data-collapse-nav
+                title="{{ 'Show menu' if ui.collapsed else 'Hide menu' }}" aria-label="{{ 'Show menu' if ui.collapsed else 'Hide menu' }}"
+                aria-expanded="{{ 'false' if ui.collapsed else 'true' }}">{{ icon('panel', 'ic-flip') }}<span class="lbl">Hide menu</span></button>
+      </form>
+    </div>
+  </aside>
+  <label for="menu-toggle" class="nav-backdrop" aria-hidden="true"></label>
+  {% endif %}
+
+  <div class="main">
+    <header class="topbar">
+      {% if signed_in %}
+      <label for="menu-toggle" class="menu-btn btn" aria-label="Menu">{{ icon('menu') }}<span>Menu</span></label>
+      <a class="brand brand-top" href="{{ url_for('dashboard') }}"><span class="brand-mark">Rp</span> Budget</a>
+      <div class="topbar-title">{% block heading %}{{ (self.title()|string).split(' · ')[0] }}{% endblock %}</div>
+      {% else %}
+      <span class="brand"><span class="brand-mark">Rp</span> Budget</span>
+      {% endif %}
+      <div class="spacer"></div>
+      {% if signed_in and periods_nav %}
+      <form class="period-picker" method="get" action="{{ request.path }}">
+        <label for="period-select" class="sr-only">Period</label>
+        {% set all_on = ep == 'transactions' and view == 'all' %}
+        {% if ep == 'transactions' %}{% for k, vals in request.args.lists() if k not in ('period', 'view') %}{% for v in vals %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endfor %}{% endif %}
+        <select id="period-select" name="period" onchange="this.form.submit()">
+          {% if ep == 'transactions' %}<option value="all" {{ 'selected' if all_on }}>All periods</option>{% endif %}
+          {% for p in periods_nav|reverse %}
+          <option value="{{ p.id }}" {{ 'selected' if selected_period and p.id == selected_period.id and not all_on }}>{{ p.picker }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('save_ui') }}" class="theme-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="theme" value="{{ 'light' if ui.dark_now else 'dark' }}">
+        <input type="hidden" name="next" value="{{ request.full_path }}">
+        <button class="btn icon-btn" type="submit" data-theme-toggle aria-label="Switch to {{ 'light' if ui.dark_now else 'dark' }} theme"
+                title="Light or dark theme"><span class="show-dark">{{ icon('sun') }}</span><span class="show-light">{{ icon('moon') }}</span></button>
+      </form>
+      {% if signed_in %}
+      <a class="btn btn-primary add-btn" href="{{ url_for('transactions') }}#add">{{ icon('plus', 'ic-sm') }}<span>Add transaction</span></a>
+      {% endif %}
+    </header>
+
+    <main class="container">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <div class="flashes">
+        {% for cat, msg in messages %}
+        <div class="flash flash-{{ cat }}" role="{{ 'alert' if cat in ('danger','warning','error') else 'status' }}">
+          <span>{{ msg }}</span>
+          <button type="button" class="flash-close" aria-label="Dismiss" onclick="this.parentElement.remove()">×</button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer container" id="bottom">
+      Your data stays on this computer. Nothing is sent anywhere.
+    </footer>
+  </div>
+</div>
+
+<div class="float-nav" aria-label="Scroll">
+  <a class="float-btn" href="#top" aria-label="Go to top" title="Go to top">{{ icon('up') }}</a>
+  <a class="float-btn" href="#bottom" aria-label="Go to bottom" title="Go to bottom">{{ icon('down') }}</a>
+</div>
+{% if periods_nav %}<script type="application/json" id="period-months">{{ periods_nav|period_months|tojson }}</script>{% endif %}
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

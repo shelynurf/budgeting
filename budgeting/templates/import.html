@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% block title %}Import statement{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Import statement</h1>
+  <p class="muted">Upload a bank or e-wallet statement. You'll review every row before anything is saved.</p></div></div>
+
+<section class="card">
+  <form method="post" action="{{ url_for('upload_statement') }}" enctype="multipart/form-data" class="import-form" data-dropzone>
+    {{ csrf() }}
+    <div class="drop">
+      <input id="f-file" class="drop-input" type="file" name="file" accept=".pdf,.csv,.xlsx,.txt" multiple required aria-describedby="f-file-hint">
+      {{ icon('import', 'ic-xl') }}
+      <b class="drop-title">Drop bank statements here</b>
+      <span id="f-file-hint" class="hint">BCA, GoPay, blu, Jago and others · PDF, CSV or Excel (.xlsx) · several files at once</span>
+      <span class="btn btn-primary drop-btn" aria-hidden="true">Choose files</span>
+      <span class="drop-files small" data-drop-files></span>
+    </div>
+    <details class="import-more">
+      <summary class="small">Source (optional)</summary>
+      <div class="field">
+        <label for="f-source">Source</label>
+        <input id="f-source" name="source" list="sources" placeholder="Detected automatically, e.g. BCA 1234567890 or GoPay" autocomplete="off">
+        <datalist id="sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
+        <span class="hint">Use the same source every time you import from the same account. That's how re-imports are recognised.
+          When you upload several files, each file's source is detected automatically.</span>
+      </div>
+    </details>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Extract transactions</button></div>
+  </form>
+  <p class="muted small">Files are read on this computer only. Images aren't supported yet.</p>
+</section>
+
+{% if waiting %}
+<section class="card">
+  <h2>Waiting for review</h2>
+  <div class="waiting-list">
+    {% for w in waiting %}
+    <div class="list-row"><div class="tx-main"><div class="tx-title"><a href="{{ url_for('review_import', pid=w.id) }}">{{ w.filename }}</a></div>
+      <div class="cat-meta">{{ w.source }} · extracted {{ w.created_at }}</div></div>
+      <a class="badge badge-warning" href="{{ url_for('review_import', pid=w.id) }}">review</a></div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Recent imports</h2>
+  {% if history %}
+  <div class="import-history">
+    {% for h in history %}
+    <div class="list-row"><div class="tx-main"><div class="tx-title"><a href="{{ url_for('import_detail', import_id=h.id) }}">{{ h.filename }}</a></div>
+      <div class="cat-meta"><a href="{{ url_for('transactions', view='all', origin=h.source) }}">{{ h.source }}</a> · {{ h.created_at }}</div>
+      <div class="cat-meta">{{ h.added }} added{% if h.overwritten %} · {{ h.overwritten }} overwritten{% endif %}{% if h.kept %} · {{ h.kept }} kept{% endif %}{% if h.matched %} · {{ h.matched }} same as typed in{% endif %}{% if h.skipped %} · {{ h.skipped }} skipped{% endif %}</div></div>
+      {% if h.kept_skipped %}<a class="badge badge-info" href="{{ url_for('import_detail', import_id=h.id) }}">{{ h.kept_skipped }} skipped · add later</a>
+      {% else %}<span class="badge badge-ok">confirmed</span>{% endif %}</div>
+    {% endfor %}
+  </div>
+  {% else %}<p class="empty muted">No imports yet.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Review import{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="link back" href="{{ url_for('import_page') }}">← Import</a>
+    <h1>Review import{% if position %} <span class="badge badge-info">File {{ position[0] }} of {{ position[1] }}</span>{% endif %}</h1>
+    <p class="muted"><strong>{{ pending.source }}</strong> · {{ pending.filename }} · read as {{ pending.parser }} · {{ rows|length }} rows</p>
+  </div>
+  <form method="post" action="{{ url_for('cancel_import', pid=pending.id) }}" data-confirm="Cancel this import? Nothing will be saved.">
+    {{ csrf() }}<button class="btn btn-ghost" type="submit">Cancel import</button>
+  </form>
+</div>
+
+{% for w in warnings %}<div class="flash flash-warning" role="alert"><span>{{ w }}</span></div>{% endfor %}
+
+<section class="card review-toolbar">
+  <div class="chips" role="tablist" aria-label="Filter rows by status">
+    <button type="button" class="chip active" data-filter="all">All <b>{{ counts.shown }}</b></button>
+    <button type="button" class="chip chip-new" data-filter="new">New <b>{{ counts.new }}</b></button>
+    {% if counts.match %}<button type="button" class="chip chip-match" data-filter="match">Possible match <b>{{ counts.match }}</b></button>{% endif %}
+    <button type="button" class="chip chip-skipped" data-filter="skipped">Skipped <b>{{ counts.skipped }}</b></button>
+    <button type="button" class="chip chip-out_of_sync" data-filter="out_of_sync">Out of sync <b>{{ counts.out_of_sync }}</b></button>
+    <button type="button" class="chip chip-deleted" data-filter="deleted">Deleted <b>{{ counts.deleted }}</b></button>
+    <button type="button" class="chip chip-unchanged" data-filter="unchanged">Saved (unchanged) <b>{{ counts.unchanged }}</b></button>
+    {% if counts.ignored %}<button type="button" class="chip chip-ignored" data-filter="ignored">Ignored by rule <b>{{ counts.ignored }}</b></button>{% endif %}
+  </div>
+  <div class="bulk">
+    {% if counts.new %}
+    <button type="button" class="btn btn-sm" data-bulk="new:add">Add all new</button>
+    <button type="button" class="btn btn-sm" data-bulk="new:skip">Skip all new</button>
+    {% endif %}
+    {% if counts.match %}
+    <button type="button" class="btn btn-sm btn-info" data-bulk="match:same">All same</button>
+    <button type="button" class="btn btn-sm btn-info" data-bulk="match:different">All different</button>
+    {% endif %}
+    {% if counts.out_of_sync %}
+    <button type="button" class="btn btn-sm" data-bulk="out_of_sync:keep">Keep all saved</button>
+    <button type="button" class="btn btn-sm" data-bulk="out_of_sync:overwrite">Overwrite all</button>
+    {% endif %}
+    {% if counts.deleted %}
+    <button type="button" class="btn btn-sm" data-bulk="deleted:readd">Save all deleted again</button>
+    {% endif %}
+  </div>
+  {% if counts.match %}
+  <p class="notice info-text" id="match-open">{{ counts.match }} row(s) look like transactions you already typed in by hand (same date, amount and category). Choose <b>Same</b> if it's the one you typed in (nothing is added twice), or <b>Different</b> to add it.</p>
+  {% endif %}
+  {% if counts.ignored %}
+  <p class="notice muted">{{ counts.ignored }} row(s) are skipped by your <a href="{{ url_for('rules_page') }}">rules</a>. Open “Ignored by rule” to add any of them anyway.</p>
+  {% endif %}
+  {% if counts.out_of_sync %}
+  <p class="notice warning-text">⚠ {{ counts.out_of_sync }} transaction(s) were saved before and have been changed since (edited or split). Choose <b>Keep saved</b> to leave them as they are, or <b>Overwrite</b> to replace them with the statement data.</p>
+  {% endif %}
+  {% if counts.unchanged and counts.unchanged == rows|length %}
+  <p class="notice">Everything in this file is already saved and unchanged. There's nothing new to import.</p>
+  {% endif %}
+</section>
+
+<section class="card review-card">
+  <div id="review" data-confirm-url="{{ url_for('confirm_import', pid=pending.id) }}" data-csrf="{{ csrf_token() }}"></div>
+</section>
+
+<div class="review-footer" id="review-footer">
+  <div class="review-summary" id="review-summary" aria-live="polite"></div>
+  <div class="review-error" id="review-error" role="alert"></div>
+  <span class="review-gate" id="review-gate" aria-live="polite"></span>
+  <button type="button" class="btn btn-primary" id="confirm-import">Confirm import</button>
+</div>
+
+<script id="review-data" type="application/json">{{ {"rows": rows, "categories": cats}|tojson }}</script>
+{% endblock %}

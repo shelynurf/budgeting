@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Settings · Account{% endblock %}
+{% block content %}
+{% include "_settings_tabs.html" %}
+<div class="two-col">
+  <section class="card">
+    <h2>Profile</h2>
+    <p class="muted small">Shown at the top of the menu. Each person who signs in has their own name.</p>
+    <form method="post" action="{{ url_for('save_profile') }}" class="form-stack">{{ csrf() }}
+      <div class="field"><label for="display_name">Display name</label>
+        <input id="display_name" name="display_name" value="{{ profile_name }}" maxlength="40" autocomplete="name" placeholder="{{ session.name or 'Your name' }}"></div>
+      <div class="field"><label for="currency">Currency</label><input id="currency" value="Rupiah (Rp)" disabled></div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Save profile</button></div>
+    </form>
+  </section>
+  {% if role == 'owner' %}
+  <section class="card">
+    <h2>Access from other devices</h2>
+    <p class="muted small">Home network only. Your data stays on this computer.</p>
+    <ul class="setting-list">
+      <li><div><b>Network (LAN) access</b><div class="muted small">{{ 'This page is open in network mode.' if lan else 'Start it with serve-lan.ps1 to use the app from your phone.' }}</div></div>
+        <span class="badge {{ 'badge-ok' if lan else 'badge-muted' }}">{{ 'on' if lan else 'off here' }}</span></li>
+      <li><div><b>Google sign-in</b><div class="muted small">{{ 'You and the members you invite can sign in with Google.' if google_on else 'Not set up yet.' }} <a class="link" href="{{ url_for('settings_signin') }}">Sign-in settings</a></div></div>
+        <span class="badge {{ 'badge-ok' if google_on else 'badge-muted' }}">{{ 'on' if google_on else 'off' }}</span></li>
+      <li><div><b>Signed-in devices</b><div class="muted small">Sign out every phone and computer, including members; they need to sign in again.</div></div>
+        <form method="post" action="{{ url_for('sign_out_all') }}">{{ csrf() }}<button class="btn" type="submit">Sign out all</button></form></li>
+    </ul>
+    <details class="pw-box" {{ 'open' if not has_password }}>
+      <summary><b>Change network password</b>{% if password_changed %} <span class="muted small">· last changed {{ password_changed|nice_date }}</span>{% endif %}</summary>
+      {% if has_password %}
+      <form method="post" action="{{ url_for('change_password') }}" class="form-stack">{{ csrf() }}
+        <div class="field"><label for="pw-current">Current password</label><input id="pw-current" name="current" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="pw-new">New password</label><input id="pw-new" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+        <div class="field"><label for="pw-confirm">New password again</label><input id="pw-confirm" name="confirm" type="password" autocomplete="new-password" minlength="8" required></div>
+        <div class="form-actions"><button class="btn btn-primary" type="submit">Change password</button></div>
+      </form>
+      {% else %}
+      <p class="muted small">No network password yet. It is created the first time you open the app in network mode on this computer.</p>
+      {% endif %}
+    </details>
+  </section>
+  {% else %}
+  <section class="card">
+    <h2>Your access</h2>
+    <p class="muted">You are signed in with Google as <b>{{ session.email }}</b>, as a member of this budget. The owner manages who can sign in.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_tx_filter_fields.html" import tx_filter_fields with context %}
+{% block title %}Filters · Transactions{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="link back" href="{{ url_for('transactions', **request.args) }}">← Transactions</a>
+    <p class="bud-title">Filters</p>
+  </div>
+</div>
+<form method="get" action="{{ url_for('transactions') }}" class="card narrow filter-page">
+  {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+  {% if ttype %}<input type="hidden" name="type" value="{{ ttype }}">{% endif %}
+  {% if card_filter %}<input type="hidden" name="card" value="{{ card_filter }}">{% endif %}
+  {{ tx_filter_fields(view, category_id, origin, sort, direction, categories, sources, labels=True) }}
+  <div class="form-actions">
+    <a class="link" href="{{ url_for('transactions', **({'q': q} if q else {})) }}">Clear filters</a>
+    <button class="btn btn-primary" type="submit">Show transactions</button>
+  </div>
+</form>
+{% endblock %}

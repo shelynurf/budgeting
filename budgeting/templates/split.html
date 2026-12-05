@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Split transaction{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="link back" href="{{ next }}">← Back</a>
+    <h1>Split transaction</h1>
+    <p class="muted">{{ tx.date|nice_date }} · {{ tx.note or tx.description or 'No description' }} · <strong class="{{ tx.type }}">{{ tx.amount|idr }}</strong> ({{ tx.type }})</p>
+  </div>
+</div>
+<section class="card narrow">
+  {% if linked_to %}<div class="flash flash-info" role="status">This transfer is linked to {{ linked_to|map(attribute='name')|join(', ') }}.
+    Splitting removes that link; pick the purchase again for each part below.</div>{% endif %}
+  {% if shares %}<p class="sub muted">One transfer paying back several shared purchases? Pick the purchase each part pays back.
+    A linked part goes to “Repaid by friends” and isn't income; anything above what's left stays income.</p>{% endif %}
+  <form method="post" data-split-form data-total="{{ tx.amount }}">
+    {{ csrf() }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="split-parts" data-parts>
+      {% for i in range(2) %}
+      <div class="split-part" data-part>
+        <div class="field"><label>Amount (Rp)</label><input name="part_amount" inputmode="decimal" required autocomplete="off"
+             value="{{ (tx.amount|amount_input) if i == 0 else '' }}"></div>
+        <div class="field"><label>Category</label>
+          <select name="part_category" required data-combobox aria-label="Category">
+            {% for c in categories %}<option value="{{ c.id }}" data-path="{{ c.path }}" data-depth="{{ c.depth }}" data-label="{{ c.name }}" {{ 'selected' if c.id == tx.category_id }}>{{ '  ' * c.depth }}{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Note</label><input name="part_note" value="{{ tx.note if i == 0 else '' }}" autocomplete="off"></div>
+        {% if shares %}
+        <div class="field split-repay"><label>Repayment for</label>
+          <select name="part_share" data-part-share aria-label="Repayment for">
+            <option value="">Not a repayment</option>
+            {% for s in shares %}<option value="{{ s.id }}" {{ 'selected' if i == 0 and linked_to and s.id == linked_to[0].id }}>{{ s.name }} · {{ s.date|nice_date }} · {{ s.available|idr }} left</option>{% endfor %}
+          </select></div>
+        <div class="field split-from" data-part-from><label>From <span class="muted">(optional)</span></label>
+          <input name="part_from" maxlength="40" autocomplete="off" placeholder="e.g. Andi"></div>
+        {% endif %}
+        <button type="button" class="btn btn-sm btn-ghost" data-remove-part aria-label="Remove part">×</button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn btn-sm" data-add-part>+ Add part</button>
+    <div class="split-remaining" data-remaining aria-live="polite"></div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit" data-split-submit>Save split</button>
+      <a class="btn btn-ghost" href="{{ next }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

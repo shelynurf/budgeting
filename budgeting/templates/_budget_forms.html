@@ -1,0 +1,26 @@
+{# 024: one category's budget forms, used on Budgets (desktop menus) and the budget detail page. #}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% macro edit_form(r, kind, title) %}
+{%- set cid = r.category_id -%}
+<form method="post" action="{{ url_for('save_one_budget', cat_id=cid) }}" class="kebab-form bud-edit">
+  {{ csrf() }}<input type="hidden" name="period_id" value="{{ selected_period.id }}">
+  <span class="kebab-label">{{ title }}</span>
+  <label class="small">{{ 'Expected this period' if kind == 'income' else 'Budget this period' }} (Rp)
+    <input name="budget" inputmode="decimal" autocomplete="off" placeholder="{{ 'Not expected' if kind == 'income' else 'No budget' }}"
+      value="{{ (own.get(cid) or defaults.get(cid))|amount_input if (own.get(cid) or defaults.get(cid)) else '' }}" aria-label="{{ r.path }}: {{ title|lower }}, this period"></label>
+  {% if planned.get(cid) %}<span class="small muted">Plus {{ planned[cid]|idr }} planned in the Playground.</span>{% endif %}
+  <label class="small">Default for new periods (Rp)
+    <input name="default" inputmode="decimal" autocomplete="off" placeholder="No default"
+      value="{{ defaults[cid]|amount_input if defaults.get(cid) else '' }}" aria-label="{{ r.path }}: {{ title|lower }}, default"></label>
+  <button class="btn btn-sm btn-primary" type="submit">Save</button>
+</form>
+{%- endmacro %}
+
+{% macro remove_form(r, label) %}
+<form method="post" action="{{ url_for('save_one_budget', cat_id=r.category_id) }}">
+  {{ csrf() }}<input type="hidden" name="period_id" value="{{ selected_period.id }}"><input type="hidden" name="remove" value="1">
+  <button type="submit" class="kebab-item danger">{{ icon('trash', 'ic-sm') }}{{ label }}</button>
+</form>
+{%- endmacro %}
+

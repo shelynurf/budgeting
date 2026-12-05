@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Link as repayment{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="link back" href="{{ next }}">← Back</a>
+    <h1>Link as repayment</h1>
+    <p class="muted">{{ tx.date|nice_date }} · {{ tx.note or tx.description or 'No description' }} · <strong class="income">{{ tx.amount|idr }}</strong></p>
+  </div>
+</div>
+<section class="card narrow">
+  {% if shares %}
+  <p class="sub muted">Pick the purchase this transfer pays back. A repayment is not income: it lowers Paid for friends in the
+    period of the original purchase. Anything above what's left stays as income.</p>
+  <form method="post" class="form-stack">
+    {{ csrf() }}<input type="hidden" name="next" value="{{ next }}">
+    <fieldset class="pick-list">
+      <legend class="sr-only">Purchase</legend>
+      {% for s in shares %}
+      <label class="list-row pick-row"><input type="radio" name="share_id" value="{{ s.id }}" required {{ 'checked' if shares|length == 1 }}>
+        <span class="tx-main"><span class="tx-title">{{ s.name }}</span>
+          <span class="cat-meta">{{ s.date|nice_date }}{% if s.person and s.label %} · {{ s.person }}{% elif s.person %} · {{ s.note or s.description }}{% endif %}{% if s.repaid %} · {{ s.repaid|idr }} repaid{% endif %}</span></span>
+        <span class="amt">{{ s.owed|idr }} left</span></label>
+      {% endfor %}
+    </fieldset>
+    <div class="field"><label for="from-name">From <span class="muted">(optional)</span></label>
+      <input id="from-name" name="from_name" maxlength="40" autocomplete="off" placeholder="e.g. Andi"></div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Link repayment</button>
+      <a class="btn btn-ghost" href="{{ next }}">Cancel</a></div>
+  </form>
+  {% else %}
+  <p class="muted">Nobody owes you anything right now. <a href="{{ url_for('owed_page') }}">Owed to me</a></p>
+  {% endif %}
+</section>
+{% endblock %}

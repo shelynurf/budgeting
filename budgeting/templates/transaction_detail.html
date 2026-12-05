@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_tx_actions.html" import tx_actions with context %}
+{% block title %}{{ t.note or t.description or 'Transaction' }}{% endblock %}
+{% block content %}
+{% set fs = friends.share.get(t.id) %}{% set fr = friends.repay.get(t.id) %}
+<div class="page-head">
+  <div>
+    <a class="link back" href="{{ back }}">← Back</a>
+    <p class="bud-title">{{ t.note or t.description or '(no description)' }}</p>
+  </div>
+</div>
+<section class="card narrow tx-page">
+  <p class="bud-big amt {{ t.type }}">{{ '+' if t.type == 'income' else '−' }} {{ t.amount|idr }}</p>
+  <dl class="bud-dl">
+    <dt>Date</dt><dd>{{ t.date|nice_date }}</dd>
+    <dt>Type</dt><dd>{{ t.type|capitalize }}</dd>
+    <dt>Category</dt><dd>{{ paths.get(t.category_id, t.category_name) }}</dd>
+    <dt>Account</dt><dd>{{ t.source or 'Manual' }}</dd>
+    {% if t.note and t.description %}<dt>Statement text</dt><dd class="tx-page-desc">{{ t.description }}</dd>{% endif %}
+    {% if t.split_group %}<dt>Split</dt><dd>Part of a split</dd>{% endif %}
+    {% if t.paid_by_card and not t.card_payment %}{% set cp = card.purchases.get(t.id) %}
+    <dt>Credit card</dt><dd><span class="badge badge-card">{{ cp.text if cp else 'Credit card' }}</span></dd>{% endif %}
+    {% if t.card_payment %}<dt>Credit card</dt><dd><span class="badge badge-card">Card bill payment</span></dd>{% endif %}
+    {% if fs %}<dt>Friends</dt><dd><a href="{{ url_for('owed_page') }}">owed by {{ fs.person or 'friends' }} · {{ {'open': 'open', 'partly': fs.repaid|idr ~ ' repaid', 'repaid': 'repaid ✓', 'forgiven': 'forgiven'}[fs.status] }}</a></dd>{% endif %}
+    {% if fr %}<dt>Repayment</dt><dd><a href="{{ url_for('owed_page') }}">from {{ fr.people|join(', ') }}{% if fr.linked < t.amount %} · {{ fr.linked|idr }}{% endif %}</a></dd>{% endif %}
+    {% if t.deleted_by %}<dt>Hidden</dt><dd><span class="badge badge-danger">by rule “{{ t.deleted_by[5:] }}”</span></dd>{% endif %}
+  </dl>
+  {% if t.card_payment %}{% set b = card.bills.get(t.id) %}
+  <p class="small muted">{% if b %}This bill payment pays:{% for l in b.lines %} {{ l.label }} {{ l.amount|idr }} ({{ l.category }}){{ ',' if not loop.last }}{% endfor %}; the rest, <b>{{ b.remainder|idr }}</b>, goes to {{ card_category.name if card_category else 'Credit Card' }}.
+    {% else %}Not in any period, so it pays no card purchases.{% endif %}</p>{% endif %}
+</section>
+<section class="card narrow tx-page-actions" aria-label="Actions">
+  {{ tx_actions(t, back, fs, fr, friends) }}
+</section>
+{% endblock %}

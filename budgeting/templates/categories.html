@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, tree_label, tree_row_attrs, kebab %}
+{% from "_icons.html" import icon %}
+{% block title %}Categories{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Categories</h1>
+  <p class="muted">Group categories under parents, as deep as you like (e.g. Food › Eating Out › Coffee). Names must be unique within the same parent.</p></div></div>
+
+<div class="two-cards">
+{% for label, ctype, items in (('Expense', 'expense', expense), ('Income', 'income', income)) %}
+<section class="card cat-card">
+  <div class="card-head">
+    <h2>{{ label }} categories</h2>
+    <a class="btn btn-sm" href="#add-{{ ctype }}" data-open-details="add-{{ ctype }}">{{ icon('plus', 'ic-sm') }}Add</a>
+  </div>
+  <details class="new-box" id="add-{{ ctype }}"{% if not items %} open{% endif %}>
+    <summary class="sr-only">Add {{ label|lower }} category</summary>
+    <form method="post" action="{{ url_for('add_category') }}" class="inline-form" data-add-category>
+      {{ csrf() }}
+      <input type="hidden" name="type" value="{{ ctype }}">
+      <div class="field"><label for="c-name-{{ ctype }}">Name</label><input id="c-name-{{ ctype }}" name="name" required placeholder="e.g. {{ 'Eating Out' if ctype == 'expense' else 'Bonus' }}" autocomplete="off"></div>
+      <div class="field"><label for="c-parent-{{ ctype }}">Inside</label>
+        <select id="c-parent-{{ ctype }}" name="parent_id">
+          <option value="">Top level</option>
+          {% for c in items %}<option value="{{ c.id }}" data-type="{{ c.type }}">{{ c.path }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">Add</button>
+    </form>
+  </details>
+  {% if items %}
+  <div class="cat-list" data-tree>
+    {% for c in items %}
+    <div id="cat-{{ c.id }}" class="list-row cat-item depth-{{ [c.depth, 3]|min }}" {{ tree_row_attrs(c.id, c.ancestors) }}>
+      <div class="tx-main">{{ tree_label(c.id, c.depth, c.has_children, c.name) }}</div>
+      <span class="cat-meta" title="Transactions">{{ counts.get(c.id, 0) }} tx</span>
+      {% call kebab('Actions for ' ~ c.path) %}
+        <form method="post" action="{{ url_for('edit_category', cat_id=c.id) }}" class="kebab-form cat-edit">
+          {{ csrf() }}
+          <span class="kebab-label">{{ icon('edit', 'ic-sm') }}Rename or move</span>
+          <input name="name" value="{{ c.name }}" aria-label="Name of {{ c.path }}" required>
+          <select name="parent_id" aria-label="Parent of {{ c.path }}">
+            <option value="">Top level</option>
+            {% for o in items if o.id not in c.blocked_parents %}
+            <option value="{{ o.id }}" {{ 'selected' if o.id == c.parent_id }}>{{ o.path }}</option>
+            {% endfor %}
+          </select>
+          <button class="btn btn-sm" type="submit">Save</button>
+        </form>
+        <form method="post" action="{{ url_for('add_category') }}" class="kebab-form sub-box">
+          {{ csrf() }}
+          <input type="hidden" name="parent_id" value="{{ c.id }}">
+          <input type="hidden" name="next" value="{{ url_for('categories_page') }}#cat-{{ c.id }}">
+          <span class="kebab-label">{{ icon('plus', 'ic-sm') }}Add subcategory inside {{ c.name }}</span>
+          <input name="name" required placeholder="Name" autocomplete="off" aria-label="Subcategory name">
+          <button class="btn btn-sm btn-primary" type="submit">Add</button>
+        </form>
+        <form method="post" action="{{ url_for('delete_category', cat_id=c.id) }}" class="kebab-form delete-box">
+          {{ csrf() }}
+          <span class="kebab-label danger">{{ icon('trash', 'ic-sm') }}Delete</span>
+          {% if c.has_children %}
+            <span class="small muted">Move or delete its subcategories first.</span>
+          {% else %}
+            {% if counts.get(c.id) %}
+            <label class="small">Move its {{ counts[c.id] }} transaction(s) to:
+              <select name="move_to" required>
+                {% for o in items if o.id != c.id %}<option value="{{ o.id }}">{{ o.path }}</option>{% endfor %}
+              </select>
+            </label>
+            {% else %}<span class="small muted">No transactions use it.</span>{% endif %}
+            <button class="btn btn-sm btn-danger" type="submit">Delete “{{ c.path }}”</button>
+          {% endif %}
+        </form>
+      {% endcall %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="muted">None yet.</p>
+  {% endif %}
+</section>
+{% endfor %}
+</div>
+<p class="muted small">A subcategory always has the same type as its parent.</p>
+{% endblock %}

@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, category_select, payment_select, card_plan_fields, kebab %}
+{% from "_icons.html" import icon %}
+{% from "_tx_actions.html" import tx_actions with context %}
+{% from "_tx_filter_fields.html" import tx_filter_fields with context %}
+{% block title %}Transactions{% endblock %}
+{% block content %}
+{% set here = request.full_path %}
+<div class="page-head">
+  <div>
+    <h1>Transactions</h1>
+    <p class="muted">{{ title }}</p>
+  </div>
+</div>
+
+{% if no_period[0] %}
+<div class="flash flash-warning" role="status">
+  <span>{{ no_period[0] }} transaction(s) between {{ no_period[1]|nice_date }} and {{ no_period[2]|nice_date }} aren't in any period.
+  <a href="{{ url_for('transactions', view='none') }}">See them</a> or
+  <a href="{{ url_for('periods_page', start=no_period[1], end=no_period[2]) }}">create a period for them</a>.</span>
+</div>
+{% endif %}
+<details class="card add-card" id="add"{% if not rows and not view %} open{% endif %}>
+  <summary>{{ icon('plus', 'ic-sm') }}Add transaction <span class="muted small add-hint">· or import a statement from the menu</span></summary>
+  <form method="post" action="{{ url_for('add_transaction') }}" class="form-grid tx-form" data-tx-form>
+    {{ csrf() }}
+    <input type="hidden" name="next" value="{{ here }}">
+    <div class="field segmented" role="radiogroup" aria-label="Type">
+      <label><input type="radio" name="type" value="expense" checked> Expense</label>
+      <label><input type="radio" name="type" value="income"> Income</label>
+    </div>
+    <div class="field">
+      <label for="add-date">Date <button type="button" class="link-btn small" data-date-today hidden>Today</button></label>
+      <input id="add-date" type="date" name="date" value="{{ today }}" required data-remember-date>
+    </div>
+    <div class="field">
+      <label for="add-amount">Amount (Rp)</label>
+      <input id="add-amount" name="amount" inputmode="decimal" placeholder="e.g. 25000 or 25,000.50" required autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="add-category">Category</label>
+      {{ category_select(categories, id='add-category') }}
+    </div>
+    <div class="field">
+      <label for="add-payment">Payment</label>
+      {{ payment_select(id='add-payment') }}
+    </div>
+    {{ card_plan_fields(id='add-plan') }}
+    <div class="field field-wide">
+      <label for="add-note">Note <span class="muted">(optional)</span></label>
+      <input id="add-note" name="note" placeholder="e.g. Lunch with team" autocomplete="off">
+    </div>
+    <div class="field field-submit">
+      <button class="btn btn-primary" type="submit">Add</button>
+    </div>
+  </form>
+</details>
+
+{% set base_args = dict(request.args) %}
+{% macro chip_url() -%}
+  {%- set a = dict(base_args) -%}{%- for k in ('type', 'card') -%}{%- set _ = a.pop(k, None) -%}{%- endfor -%}
+  {%- if a.get('view') == 'deleted' -%}{%- set _ = a.pop('view') -%}{%- endif -%}
+  {%- set _ = a.update(kwargs) -%}{{ url_for('transactions', **a) }}
+{%- endmacro %}
+{% set chip_on = 'deleted' if view == 'deleted' else (filters.card if filters.card in ('card', 'bill', 'pending') else (filters.ttype or 'all')) %}
+<form method="get" class="tx-filters" data-autosubmit>
+  {% if filters.ttype %}<input type="hidden" name="type" value="{{ filters.ttype }}">{% endif %}
+  {% if filters.card %}<input type="hidden" name="card" value="{{ filters.card }}">{% endif %}
+  <div class="filters">
+    <label class="search-box"><span class="sr-only">Search</span>{{ icon('search', 'ic-sm') }}
+      <input type="search" name="q" value="{{ q or '' }}" placeholder="Search description or note" autocomplete="off"></label>
+    <span class="tx-filter-fields">{{ tx_filter_fields(view, filters.category_id, filters.origin, sort, direction, categories, sources) }}</span>
+    {% set nf = (1 if view else 0) + (1 if filters.category_id else 0) + (1 if filters.origin else 0) + (1 if sort != 'date' or direction != 'desc' else 0) %}
+    <a class="btn tx-filters-link" href="{{ url_for('transaction_filters', **request.args) }}">Filters{% if nf %} · {{ nf }}{% endif %}</a>
+    <button class="btn" type="submit">Filter</button>
+    {% if q or view or filters.ttype or filters.category_id or filters.origin or filters.card %}<a class="link" href="{{ url_for('transactions') }}">Clear</a>{% endif %}
+  </div>
+</form>
+<nav class="filters chips" aria-label="Quick filters">
+  {% for key, label, args in (('all', 'All', {}), ('expense', 'Expenses', {'type': 'expense'}), ('income', 'Income', {'type': 'income'}),
+                              ('card', 'Card purchases', {'card': 'card'}), ('bill', 'Card bills', {'card': 'bill'}), ('deleted', 'Hidden by rules', {'view': 'deleted'})) %}
+  <a class="chip {{ 'on' if chip_on == key }}" href="{{ chip_url(**args) }}" {% if chip_on == key %}aria-current="true"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  {% if pend or chip_on == 'pending' %}<a class="chip chip-pending {{ 'on' if chip_on == 'pending' }}" href="{{ chip_url(card='pending') }}" {% if chip_on == 'pending' %}aria-current="true"{% endif %}
+    >{% if pend and pend.total %}Pending on card · {{ pend.open }} · {{ pend.total|idr }}{% else %}On the card bill{% endif %}</a>{% endif %}
+</nav>
+
+<p class="tx-sum-line"><span>In <b class="income">{{ income|idr }}</b></span><span>Out <b class="expense">{{ expense|idr }}</b></span>{% if no_period[0] %}<a href="{{ url_for('transactions', view='none') }}">{{ no_period[0] }} not in a period</a>{% endif %}</p>
+<section class="mini-stats" aria-label="Totals">
+  <div class="card mini-stat"><div class="stat-label">Income</div><div class="mini-value income">{{ income|idr }}</div></div>
+  <div class="card mini-stat"><div class="stat-label">Expenses</div><div class="mini-value expense">{{ expense|idr }}</div></div>
+  <div class="card mini-stat"><div class="stat-label">Not in any period</div><div class="mini-value">{% if no_period[0] %}<a href="{{ url_for('transactions', view='none') }}">{{ no_period[0] }}</a>{% else %}0{% endif %}</div></div>
+</section>
+
+{% if pend and pend.total and chip_on != 'pending' %}
+<p class="pend-pointer">{{ icon('card', 'ic-sm') }}<span><b>{{ pend.total|idr }}</b> pending on card{% if view != 'all' %} on this period's bill{% endif %}.</span>
+  <a href="{{ chip_url(card='pending') }}">See them</a></p>
+{% endif %}
+{% if chip_on == 'pending' and check %}
+{% macro bill_line(ln) %}
+  {%- set back = here ~ '#row-' ~ ln.tx_id %}
+  <div id="row-{{ ln.tx_id }}" class="tx-item pend-item" data-href="{{ url_for('transaction_detail', tx_id=ln.tx_id, next=back) }}" data-phone-href="{{ url_for('transaction_detail', tx_id=ln.tx_id, next=back) }}">
+    <div class="tx-main">
+      <div class="tx-title"><a href="{{ url_for('transaction_detail', tx_id=ln.tx_id, next=back) }}">{{ ln.label }}</a></div>
+      <div class="cat-meta">{{ paths.get(ln.category_id, '?') }} · bought {{ ln.purchase_date|nice_date }}</div>
+      <div class="tx-badges">
+        {% if ln.unpaid <= 0 %}<span class="badge badge-ok">paid{% if ln.paid_on %} on {{ ln.paid_on|nice_date }}{% endif %} ✓</span>
+        {% elif ln.paid_later %}<span class="badge badge-warning">unpaid in this period · paid later on {{ ln.paid_on|nice_date }}</span>
+        {% elif ln.paid_here %}<span class="badge badge-warning">partly paid {{ ln.paid_here|idr }}</span>
+        {% else %}<span class="badge badge-card">unpaid</span>{% endif %}
+      </div>
+    </div>
+    <span class="amt tx-amt">{% if ln.unpaid > 0 %}<span class="expense">{{ ln.unpaid|idr }}</span><span class="small muted"> of {{ ln.due|idr }}</span>{% else %}<span class="muted">{{ ln.due|idr }}</span>{% endif %}</span>
+  </div>
+{% endmacro %}
+<section class="stats stats-3 bill-sum" aria-label="Card bill">
+  <div class="card mini-stat"><div class="stat-label">Total bill</div><div class="mini-value">{{ check.total|idr }}</div>
+    {% if check.leftover %}<div class="small muted">incl. {{ check.leftover|idr }} leftover</div>{% endif %}</div>
+  <div class="card mini-stat"><div class="stat-label">Paid</div><div class="mini-value income">{{ check.paid|idr }}</div>
+    {% if check.overpaid %}<div class="small muted">{{ check.overpaid|idr }} more than the bill (to Credit Card)</div>{% endif %}</div>
+  <div class="card mini-stat"><div class="stat-label">Unpaid</div><div class="mini-value {{ 'expense' if check.unpaid > 0 }}">{{ check.unpaid|idr }}{% if check.unpaid <= 0 %} ✓{% endif %}</div></div>
+</section>
+
+<section class="card tx-card pend-card">
+  <div class="totals-line"><span><b>This period's bill</b> · {% for m in check.months %}{{ m|month_label }}{{ ', ' if not loop.last }}{% endfor %}</span>
+    <span>{{ check.own_sum.due|idr }} · paid {{ check.own_sum.paid|idr }}{% if check.own_sum.unpaid %} · <b class="expense">{{ check.own_sum.unpaid|idr }} unpaid</b>{% endif %}</span></div>
+  {% if check.own %}<div class="tx-list">{% for ln in check.own %}{{ bill_line(ln) }}{% endfor %}</div>
+  {% else %}<p class="muted">No card purchases billed in this period.</p>{% endif %}
+</section>
+
+<section class="card tx-card pend-card">
+  {% if check.groups %}
+  <div class="totals-line"><span><b>Leftover from earlier periods</b></span><span class="expense">{{ check.leftover|idr }}</span></div>
+  <p class="small muted">Not paid by the bill payments of their own month, so they carry into this period's bill.</p>
+  {% for grp in check.groups %}
+  <div class="bill-group"><div class="totals-line small"><span>From {{ grp.month|month_label }}</span>
+    <span>{{ grp.due|idr }} · paid {{ grp.paid|idr }}{% if grp.unpaid %} · <b class="expense">{{ grp.unpaid|idr }} unpaid</b>{% endif %}</span></div>
+    <div class="tx-list">{% for ln in grp.lines %}{{ bill_line(ln) }}{% endfor %}</div></div>
+  {% endfor %}
+  {% else %}<p class="bill-ok">No leftover from earlier periods ✓</p>{% endif %}
+</section>
+
+<section class="card tx-card pend-card">
+  <div class="totals-line"><span><b>Bill payments in this period</b></span><span>{{ check.paid|idr }}</span></div>
+  {% if check.payments %}
+  <ul class="bill-pays">{% for p in check.payments %}
+    <li id="row-{{ p.id }}"><a href="{{ url_for('transaction_detail', tx_id=p.id, next=here ~ '#row-' ~ p.id) }}" data-phone-href="{{ url_for('transaction_detail', tx_id=p.id, next=here ~ '#row-' ~ p.id) }}">{{ p.amount|idr }} on {{ p.date|nice_date }}</a>
+      <span class="small muted">{{ p.note or p.description }}</span>
+      <div class="small">{% for m, c in p.parts %}{{ c|idr }} for {{ m|month_label }} items{{ ' · ' if not loop.last }}{% endfor %}{% if p.rest %}{{ ' · ' if p.parts }}<b>{{ p.rest|idr }}</b> more than the bill (to Credit Card){% endif %}{% if not p.parts and not p.rest %}nothing{% endif %}</div></li>
+  {% endfor %}</ul>
+  {% else %}<p class="muted">No card bill payments in this period.</p>{% endif %}
+  {% if check.unmarked or check.late or check.outside %}
+  <div class="bill-hints"><p><b>Possible reasons for a gap</b></p><ul>
+    {% for t in check.unmarked %}<li>{{ t.amount|idr }} on {{ t.date|nice_date }} · “{{ t.note or t.description }}” looks like a card bill payment but isn't marked as one.
+      <a href="{{ url_for('edit_transaction', tx_id=t.id, next=here) }}">Open it</a> and set Payment to <b>Credit card bill payment</b>.</li>{% endfor %}
+    {% for ln in check.late %}<li>{{ ln.label }} was bought on {{ ln.purchase_date|nice_date }}, after the last bill payment ({{ check.last_pay|nice_date }}), so that payment couldn't pay it. If it belongs on next month's bill, set Billed in to Next month.</li>{% endfor %}
+    {% if check.outside %}<li>{{ check.outside }} card bill payment{{ '' if check.outside == 1 else 's' }} fall{{ 's' if check.outside == 1 }} outside every period and pay{{ 's' if check.outside == 1 }} nothing. <a href="{{ url_for('transactions', view='none') }}">See them</a></li>{% endif %}
+  </ul></div>
+  {% endif %}
+</section>
+{% elif chip_on == 'pending' %}
+<section class="card tx-card pend-card">
+  <div class="totals-line"><span>{% if pend %}{{ pend.lines|length }} item{{ '' if pend.lines|length == 1 else 's' }} on {{ 'the card bills' if view == 'all' else "this period's card bill" }}{% else %}Nothing on {{ "this period's" if view != 'all' else 'the' }} card bill{% endif %}</span>
+    {% if pend %}<span>Pending <b class="expense">{{ pend.total|idr }}</b></span>{% endif %}</div>
+  {% if pend %}
+  <div class="tx-list">
+    {% for ln in pend.lines %}
+    {%- set back = here ~ '#row-' ~ ln.tx_id %}
+    <div id="row-{{ ln.tx_id }}" class="tx-item pend-item" data-href="{{ url_for('transaction_detail', tx_id=ln.tx_id, next=back) }}" data-phone-href="{{ url_for('transaction_detail', tx_id=ln.tx_id, next=back) }}">
+      <div class="tx-main">
+        <div class="tx-title"><a href="{{ url_for('transaction_detail', tx_id=ln.tx_id, next=back) }}">{{ ln.label }}</a></div>
+        <div class="cat-meta">{{ paths.get(ln.category_id, '?') }} · bought {{ ln.purchase_date|nice_date }}{% if ln.tx.source %}<span class="tx-src"> · {{ ln.tx.source }}</span>{% endif %}</div>
+        <div class="tx-badges">
+          {% if ln.carried %}<span class="badge badge-muted">carried from {{ ln.month|month_label }}</span>{% endif %}
+          {% if ln.status == 'paid' %}<span class="badge badge-ok">paid{% if ln.paid_on %} on {{ ln.paid_on|nice_date }}{% endif %} ✓</span>
+          {% elif ln.status == 'partly' %}<span class="badge badge-warning">partly paid {{ ln.paid|idr }}</span>
+          {% else %}<span class="badge badge-card">awaiting bill</span>{% endif %}
+        </div>
+      </div>
+      <span class="amt tx-amt expense">{% if ln.pending %}{{ ln.pending|idr }}{% else %}<span class="muted">{{ ln.amount|idr }}</span>{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="small muted">Card purchases count as spending when the card bill payment pays them. Until then they are pending on the bill of the period they're billed in.</p>
+  {% endif %}
+</section>
+{% else %}
+<section class="card tx-card">
+  <div class="totals-line">
+    <span>{{ rows|length }} transaction{{ '' if rows|length == 1 else 's' }}</span>
+    {% set offset = namespace(v=0) %}{% for t in rows if t.card_payment %}{% set offset.v = offset.v + (card.bills.get(t.id) or {}).get('paid', 0) %}{% endfor %}
+    {% if offset.v %}<span class="muted" title="Card bill payments pay card purchases, which then count in their own categories">({{ offset.v|idr }} of card bills paid card purchases)</span>{% endif %}
+  </div>
+
+  {% if rows %}
+  <div class="tx-list"{% if sort == 'date' %} data-date-tab{% endif %}>
+    {% for t in rows %}
+    {%- set back = here ~ '#row-' ~ t.id ~ (('.' ~ loop.nextitem.id) if loop.nextitem else '') ~ (('.' ~ loop.previtem.id) if loop.previtem else '') %}
+    {% if sort == 'date' and loop.changed(t.date) %}<div class="date-head">{{ t.date|nice_date }}</div>{% endif %}
+    <div id="row-{{ t.id }}" data-date="{{ t.date|day_label }}" class="tx-item {{ 'is-hidden' if t.deleted_by }}" data-phone-href="{{ url_for('transaction_detail', tx_id=t.id, next=back) }}"{% if not t.deleted_by %} data-href="{{ url_for('edit_transaction', tx_id=t.id, next=back) }}"{% endif %}>
+      <div class="tx-main">
+        <div class="tx-title">{% if not t.deleted_by %}<a href="{{ url_for('edit_transaction', tx_id=t.id, next=back) }}">{{ t.note or t.description or '(no description)' }}</a>{% else %}{{ t.note or t.description or '(no description)' }}{% endif %}</div>
+        {% if t.note and t.description %}<div class="small muted tx-desc">{{ t.description }}</div>{% endif %}
+        <div class="cat-meta"><span title="{{ paths.get(t.category_id, t.category_name) }}">{{ t.category_name }}</span><span class="tx-src"> · {{ t.source or 'Manual' }}</span>{% if sort != 'date' %} · {{ t.date|nice_date }}{% endif %}</div>
+        {% set fs = friends.share.get(t.id) %}{% set fr = friends.repay.get(t.id) %}
+        {% if t.split_group or t.deleted_by or t.card_payment or (t.paid_by_card and not t.card_payment) or fs or fr %}<div class="tx-badges">
+        {% if fs %}<a class="badge {{ {'open': 'badge-warning', 'partly': 'badge-warning', 'repaid': 'badge-ok', 'forgiven': 'badge-muted'}[fs.status] }}" href="{{ url_for('owed_page') }}"
+          >owed by {{ fs.person or 'friends' }} · {{ {'open': 'open', 'partly': fs.repaid|idr ~ ' repaid', 'repaid': 'repaid ✓', 'forgiven': 'forgiven'}[fs.status] }}</a>{% endif %}
+        {% if fr %}<a class="badge badge-ok" href="{{ url_for('owed_page') }}">repayment from {{ fr.people|join(', ') }}{% if fr.linked < t.amount %} · {{ fr.linked|idr }}{% endif %}</a>{% endif %}
+        {% if t.split_group and not fs %}<span class="badge badge-muted">Split part</span>{% endif %}
+        {% if t.paid_by_card and not t.card_payment %}{% set cp = card.purchases.get(t.id) %}
+          <span class="badge badge-card" title="Card purchases count in their category when the card bill payment pays them">{{ cp.text if cp else 'Credit card' }}</span>{% endif %}
+        {% if t.card_payment %}{% set b = card.bills.get(t.id) %}
+          <span class="badge badge-card" title="A card bill payment pays the card purchases that are due, oldest first; they count in their own categories">Card bill</span>
+          {% if b %}<div class="small muted">Card bill {{ t.amount|idr }} ={% for l in b.lines %} {{ l.label }} {{ l.amount|idr }} ({{ l.category }}) +{% endfor %} <b>{{ b.remainder|idr }}</b> to {{ card_category.name if card_category else 'Credit Card' }}</div>
+          {% else %}<div class="small muted">Not in any period, so it pays no card purchases.</div>{% endif %}
+        {% endif %}
+        {% if t.deleted_by %}<span class="badge badge-danger">Deleted by rule “{{ t.deleted_by[5:] }}”</span>{% endif %}
+        </div>{% endif %}
+      </div>
+      {% if t.paid_by_card or t.card_payment or fs or fr or t.split_group %}<span class="tx-dot" title="More on the transaction page" aria-hidden="true"></span>{% endif %}
+      <span class="amt tx-amt {{ t.type }}">{{ '+' if t.type == 'income' else '−' }} {{ t.amount|idr }}</span>
+      {% call kebab('Actions for ' ~ (t.note or t.description or 'transaction')) %}
+        {{ tx_actions(t, back, fs, fr, friends) }}
+      {% endcall %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty muted">No transactions here yet. <a href="#add" data-open-add>Add one</a> or <a href="{{ url_for('import_page') }}">import a statement</a>.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,29 @@
+{# Max budget card (feature 012). Needs `maxb` (summary.max or None). #}
+<section class="card max-budget" aria-label="Max budget">
+  {% if not maxb %}
+  <p class="muted">Set expected income below to see your max budget.</p>
+  {% else %}
+  {% set lvl = {0: 'ok', 80: 'warning', 100: 'full', 101: 'exceeded'}[maxb.level] %}
+  <div class="mb-head">
+    <h2>Max budget (income) {{ maxb.max_budget|idr }}</h2>
+  </div>
+  <ul class="mb-lines">
+    <li>Budgeted expenses {{ maxb.budgeted|idr }} ·
+      {% if maxb.over_allocated %}<b class="expense">Over-allocated by {{ (-maxb.unallocated)|idr }}</b>: your expense budgets are more than this period's income
+      {% else %}<b>Unallocated {{ maxb.unallocated|idr }}</b>{% endif %}</li>
+    <li>Spent so far {{ maxb.spent|idr }} ·
+      {% if maxb.overspent %}<b class="expense">Overspent by {{ (-maxb.left)|idr }}</b>: expenses are more than this period's income
+      {% else %}<b>Left of income {{ maxb.left|idr }}</b>{% endif %}</li>
+    {% if maxb.committed %}
+    <li>Committed on card (awaiting bill) {{ maxb.committed|idr }} · left after card {{ maxb.left_after_card|idr }}
+      {% if maxb.will_overspend %}<b class="expense">Will be overspent once card bills are paid</b>{% endif %}</li>
+    {% endif %}
+    {% if income and income.short_total %}<li class="muted">Expected income not yet received: {{ income.short_total|idr }}</li>{% endif %}
+  </ul>
+  <div class="mb-bar is-{{ lvl }}" role="img" aria-label="{{ maxb.percent }}% of income spent">
+    <span class="mb-fill" style="width: {{ [maxb.percent, 100]|min }}%"></span>
+    {% if maxb.budgeted_percent is not none %}<span class="mb-marker" style="left: {{ [maxb.budgeted_percent, 100]|min }}%" title="Budgeted {{ maxb.budgeted_percent }}%"></span>{% endif %}
+  </div>
+  <p class="small muted">{{ maxb.percent }}% of income spent · budgets use {{ maxb.budgeted_percent }}%</p>
+  {% endif %}
+</section>

@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, category_select %}
+{% block title %}Playground{% endblock %}
+{% from "_planned_form.html" import item_form with context %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Playground</h1>
+    <p class="muted">Plan budgets for the coming months. Planned amounts are added to the budgets of the period that ends in that month.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('playground', **{'from': prev_from}) }}">← Earlier</a>
+    <a class="btn" href="{{ url_for('playground', **{'from': next_from}) }}">Later →</a>
+  </div>
+</div>
+
+{% if edit %}
+<section class="card" id="edit-{{ edit.id }}">
+  <h2>Edit planned item{% if edit.months > 1 %} (all {{ edit.months }} parts){% endif %}</h2>
+  {{ item_form(url_for('edit_planned', item_id=edit.id), edit, idp='edit') }}
+  <p><a class="link" href="{{ url_for('playground', **{'from': start}) }}">Cancel</a></p>
+</section>
+{% endif %}
+
+<div class="pg-months">
+{% for m in months %}
+<section class="card pg-month{{ ' pg-empty' if not (m.parts or m.cards) }}" id="m-{{ m.ym }}">
+  <div class="pg-head">
+    <h2>{{ m.ym|month_label }}</h2>
+    <a class="pg-add-link" href="{{ url_for('planned_add_page', month=m.ym, **{'from': start}) }}" aria-label="Add to {{ m.ym|month_label }}">+ Add</a>
+    {% if m.period %}<a class="badge badge-info" href="{{ url_for('budgets_page', period=m.period.id) }}">{{ m.period.label }}</a>
+    {% else %}<span class="badge badge-muted">{{ m.status }}</span>{% endif %}
+  </div>
+  {% if m.others %}<p class="small muted">This period also covers {% for o in m.others %}{{ o|month_label }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+
+  {% if m.parts or m.cards %}
+  <ul class="pg-lines">
+    {% for p in m.parts %}
+    <li class="{{ 'is-draft' if p.draft }}" data-phone-href="{{ url_for('planned_item_page', item_id=p.item_id, **{'from': start}) }}">
+      <span class="pg-label">{{ p.path }}{% if p.n > 1 %} <span class="muted">{{ p.k }}/{{ p.n }}</span>{% endif %}
+        {% if p.type == 'income' %}<span class="badge badge-ok">income</span>{% endif %}
+        {% if p.draft %}<span class="badge badge-muted">Draft</span>{% endif %}
+        {% if p.note %}<span class="small muted">· {{ p.note }}</span>{% endif %}</span>
+      <span class="num {{ 'income' if p.type == 'income' }}">{{ p.amount|idr }}</span>
+      <span class="pg-actions">
+        <a class="btn btn-sm" href="{{ url_for('edit_planned', item_id=p.item_id) }}">Edit</a>
+        <form method="post" action="{{ url_for('toggle_planned_draft', item_id=p.item_id) }}">{{ csrf() }}<input type="hidden" name="from" value="{{ start }}">
+          <button class="btn btn-sm" type="submit">{{ 'Count it' if p.draft else 'Draft' }}</button></form>
+        <form method="post" action="{{ url_for('delete_planned', item_id=p.item_id) }}" data-confirm="{{ 'Delete all ' ~ p.n ~ ' parts?' if p.n > 1 else 'Delete this planned item?' }}">{{ csrf() }}<input type="hidden" name="from" value="{{ start }}">
+          <button class="btn btn-sm btn-danger-ghost" type="submit">Delete</button></form>
+      </span>
+    </li>
+    {% endfor %}
+    {% for c in m.cards %}
+    <li id="row-{{ c.tx_id }}" data-phone-href="{{ url_for('transaction_detail', tx_id=c.tx_id, next=request.full_path ~ '#row-' ~ c.tx_id) }}">
+      <span class="pg-label"><a href="{{ url_for('edit_transaction', tx_id=c.tx_id, next=request.full_path ~ '#row-' ~ c.tx_id) }}">{{ c.label }}</a>
+        <span class="small muted">{{ c.path }}</span> <span class="badge badge-card">card</span>
+        {% if c.pending > 0 %}<span class="small pending-note">· pending on card {{ c.pending|idr }}</span>{% endif %}</span>
+      <span class="num">{{ c.amount|idr }}</span>
+      <span class="pg-status">{% if c.status == 'paid' %}<span class="badge badge-ok">paid{% if c.paid_on %} on {{ c.paid_on|nice_date }}{% endif %} ✓</span>
+        {% elif c.status == 'partly' %}<span class="badge badge-warning">partly paid {{ c.paid|idr }}</span>
+        {% else %}<span class="badge badge-muted">awaiting bill</span>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted small">Nothing planned.</p>
+  {% endif %}
+
+  <p class="pg-totals"><b>Planned {{ m.planned|idr }}</b>
+    {% if m.with_drafts != m.planned %}<span class="muted"> · incl. drafts {{ m.with_drafts|idr }}</span>{% endif %}
+    {% if m.income %}<span> · Planned income <span class="income">{{ m.income|idr }}</span> · Planned net
+      <span class="{{ 'income' if m.income >= m.planned else 'expense' }}">{{ (m.income - m.planned)|idr }}</span></span>{% endif %}</p>
+  {% if m.card_total %}<p class="pg-card">Credit card bill: <b>{{ m.card_total|idr }}</b> · paid {{ m.card_paid|idr }} · awaiting {{ (m.card_total - m.card_paid)|idr }}</p>{% endif %}
+  {% if m.by_cat %}
+  <details><summary>Per category</summary>
+    <ul class="pg-cats">{% for path, amount in m.by_cat %}<li><span>{{ path }}</span><span class="num">{{ amount|idr }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  <details class="pg-add"><summary>Add to {{ m.ym|month_label }}</summary>
+    {{ item_form(url_for('add_planned'), ym=m.ym, idp='add-' ~ m.ym) }}
+  </details>
+</section>
+{% endfor %}
+</div>
+{% endblock %}

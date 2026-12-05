@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, kebab %}
+{% from "_icons.html" import icon %}
+{% block title %}Settings · Rules{% endblock %}
+
+{% macro rule_row(r, origin, categories) %}
+<tr data-rule class="{{ 'rule-broken' if r and r.broken }}{{ ' is-editing' if not r }}">
+  <td>
+    <input type="hidden" name="group" value="{{ origin or '' }}" data-rule-group>
+    <button type="button" class="rule-grip" data-drag-rule aria-label="Drag to change order (arrow keys move it)" title="Drag to change order">{{ icon('grip', 'ic-sm') }}</button>
+    <span class="rv"><span class="rule-kw" data-v="keyword">{{ r.keyword if r else '' }}</span></span>
+    <input class="re" name="keyword" value="{{ r.keyword if r else '' }}" required aria-label="Keyword" placeholder="e.g. indomaret" autocomplete="off">
+  </td>
+  <td>
+    <span class="rv" data-v="action">{% if r and r.action == 'ignore' %}<span class="badge badge-muted">Ignore (don't import)</span>{% elif r and r.action == 'card_bill' %}<span class="badge badge-card">Credit card bill payment</span>{% else %}Set category{% endif %}</span>
+    <select class="re" name="action" aria-label="Action" data-rule-action>
+      <option value="category" {{ 'selected' if r and r.action == 'category' }}>Set category</option>
+      <option value="ignore" {{ 'selected' if r and r.action == 'ignore' }}>Ignore (don't import)</option>
+      <option value="card_bill" {{ 'selected' if r and r.action == 'card_bill' }}>Credit card bill payment</option>
+    </select>
+  </td>
+  <td>
+    <span class="rv" data-v="category">{% if r and r.action != 'ignore' %}{{ (r.category or '-')|replace(' > ', ' › ') }}{% else %}-{% endif %}</span>
+    <span class="re">
+    <select name="category" aria-label="Category" data-rule-category data-combobox>
+      <option value="" data-label="">-</option>
+      {% set found = namespace(v=false) %}
+      {% for c in categories %}
+        {% if r and r.category_id == c.id %}{% set found.v = true %}{% endif %}
+        <option value="{{ c.path.replace(' › ', ' > ') }}" data-path="{{ c.path }}" data-depth="{{ c.depth }}" data-label="{{ c.name }}" data-note="{{ 'income' if c.type == 'income' }}" {{ 'selected' if r and r.category_id == c.id }}>{{ '  ' * c.depth }}{{ c.name }}</option>
+      {% endfor %}
+      {% if r and r.category and not found.v %}<option value="{{ r.category }}" selected>{{ r.category }} (missing)</option>{% endif %}
+    </select>
+    </span>
+    {% if r and r.broken %}<div class="error-text small">⚠ {{ r.broken }}</div>{% endif %}
+  </td>
+  <td>
+    <span class="rv muted" data-v="type">{{ {'expense': 'Expenses only', 'income': 'Income only'}.get(r.type, 'Income & expense') if r else 'Income & expense' }}</span>
+    <select class="re" name="type" aria-label="Applies to">
+      <option value="any" {{ 'selected' if r and r.type == 'any' }}>Income &amp; expense</option>
+      <option value="expense" {{ 'selected' if r and r.type == 'expense' }}>Expenses only</option>
+      <option value="income" {{ 'selected' if r and r.type == 'income' }}>Income only</option>
+    </select>
+  </td>
+  <td class="rule-actions">
+    <button type="button" class="btn btn-sm re-done" data-done-rule>Done</button>
+    {% call kebab('Actions for rule ' ~ (r.keyword if r else '')) %}
+      <button type="button" class="kebab-item" data-edit-rule>{{ icon('edit', 'ic-sm') }}Edit</button>
+      <button type="button" class="kebab-item" data-move="-1">{{ icon('up', 'ic-sm') }}Move up</button>
+      <button type="button" class="kebab-item" data-move="1">{{ icon('down', 'ic-sm') }}Move down</button>
+      <button type="button" class="kebab-item danger" data-remove-rule>{{ icon('trash', 'ic-sm') }}Delete</button>
+    {% endcall %}
+  </td>
+</tr>
+{% endmacro %}
+
+{% macro group_section(origin, rules, categories) %}
+<section class="rule-group" data-rule-group-section data-origin="{{ origin or '' }}">
+  <div class="rule-group-head">
+    {% if origin %}
+      <h3>Only for <span class="badge badge-info">{{ origin }}</span></h3>
+      <span class="muted small">Imports whose source is “{{ origin }}” or starts with “{{ origin }} ”. Checked before General.</span>
+    {% else %}
+      <h3>General</h3>
+      <span class="muted small">Applies to every import, after any origin-specific rules.</span>
+    {% endif %}
+  </div>
+  <div class="table-wrap">
+  <table class="table rules-table">
+    <thead><tr><th>Keyword</th><th>Action</th><th>Category</th><th>Applies to</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody data-rules>
+    {% for r in rules %}{{ rule_row(r, origin, categories) }}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <button type="button" class="btn btn-sm" data-add-rule>+ Add rule{% if origin %} for {{ origin }}{% endif %}</button>
+</section>
+{% endmacro %}
+
+{% block content %}
+{% set tab = 'rules' %}
+{% include "_settings_tabs.html" %}
+
+{% if error %}<div class="flash flash-error" role="alert"><span>{{ error }}</span></div>{% endif %}
+
+<form method="post" action="{{ url_for('save_rules') }}" data-rules-form class="card rules-card">
+  {{ csrf() }}
+  <div class="card-head rules-head">
+    <div>
+      <h2>Category rules</h2>
+      <p class="sub muted">Keywords set the category on import. Each new row is checked against its origin's rules (e.g. GoPay), then General,
+        from top to bottom, and the first match wins. Drag a rule by its handle to change the order; case doesn't matter. You can still change any row during review.</p>
+    </div>
+    <div class="actions">
+      <button class="btn" type="submit" form="reapply-form">Re-apply to all</button>
+      <button class="btn btn-primary" type="button" data-add-rule-current>{{ icon('plus', 'ic-sm') }}Add rule</button>
+    </div>
+  </div>
+  <nav class="filters chips rule-chips" aria-label="Rule groups" data-rule-chips hidden>
+    {% for g in groups %}<button type="button" class="chip" data-show-group="{{ g.origin or '' }}">{{ g.origin or 'General' }}</button>{% endfor %}
+    <button type="button" class="chip chip-add" data-show-add-group>+ Origin</button>
+  </nav>
+  <div class="add-group" data-add-group-box>
+    <label for="new-origin" class="small"><b>Add rules for an origin</b></label>
+    <div class="inline-form compact">
+      <input id="new-origin" list="origin-suggestions" placeholder="e.g. GoPay, BCA, Jago, blu" autocomplete="off" data-new-origin>
+      <datalist id="origin-suggestions">{% for o in origin_suggestions %}<option value="{{ o }}">{% endfor %}</datalist>
+      <button type="button" class="btn btn-sm" data-add-group>Add origin group</button>
+    </div>
+  </div>
+  <div data-rule-groups>
+    {% for g in groups %}{{ group_section(g.origin, g.rules, categories) }}{% endfor %}
+  </div>
+  <template data-rule-template>{{ rule_row(none, '', categories) }}</template>
+  <template data-group-template>{{ group_section('__ORIGIN__', [], categories) }}</template>
+  <div class="form-actions rules-save">
+    <span class="small muted" data-rules-dirty hidden>Unsaved changes</span>
+    <button type="submit" class="btn btn-primary">Save rules</button>
+  </div>
+  <p class="muted small">Saved to <code>{{ path }}</code>. You can also edit that JSON file directly; changes are picked up automatically.</p>
+</form>
+
+<details class="card charts-toggle" {% if test %}open{% endif %}>
+  <summary>{{ icon('search') }}Test a description</summary>
+  <form method="get" class="inline-form">
+    <div class="field" style="flex:1; min-width: 220px"><label for="t-desc">Description</label>
+      <input id="t-desc" name="test" value="{{ test }}" placeholder="e.g. TRANSAKSI DEBIT - KANTIN BIG"></div>
+    <div class="field" style="width:140px"><label for="t-type">Type</label>
+      <select id="t-type" name="test_type"><option value="expense" {{ 'selected' if test_type == 'expense' }}>Expense</option>
+        <option value="income" {{ 'selected' if test_type == 'income' }}>Income</option></select></div>
+    <div class="field" style="width:180px"><label for="t-origin">Origin</label>
+      <input id="t-origin" name="test_origin" value="{{ test_origin }}" list="test-origins" placeholder="Any (General only)">
+      <datalist id="test-origins">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist></div>
+    <button class="btn" type="submit">Test</button>
+  </form>
+  {% if test %}
+    {% if test_result and test_result.action == 'ignore' %}<p class="notice">Matches <b>“{{ test_result.keyword }}”</b>: the row would be <b>ignored</b>.</p>
+    {% elif test_result and test_result.action == 'card_bill' %}<p class="notice">Matches <b>“{{ test_result.keyword }}”</b>: category <b>{{ test_result.category_path }}</b>, marked as a <b>credit card bill payment</b>.</p>
+    {% elif test_result %}<p class="notice">Matches <b>“{{ test_result.keyword }}”</b>: category <b>{{ test_result.category_path }}</b>.</p>
+    {% else %}<p class="notice muted">No rule matches. The app would suggest your last choice for a similar description, or Other.</p>{% endif %}
+  {% endif %}
+</details>
+
+<details class="card charts-toggle">
+  <summary>{{ icon('restore') }}What re-apply will change <span class="muted small">· {{ plan.recategorize|length }} recategorized, {{ plan.hide|length }} hidden, {{ plan.restore|length }} restored, {{ plan.mark_bill|length }} card bills</span></summary>
+  <p class="small muted">Applies these rules (each transaction with its own origin's rules) to transactions you've already imported:</p>
+  <ul class="small">
+    <li><b>{{ plan.recategorize|length }}</b> still in Other Expense / Other Income would move to a rule's category.</li>
+    <li><b>{{ plan.hide|length }}</b> matching an ignore rule would be <b>hidden</b>: marked deleted, but kept in the database.</li>
+    <li><b>{{ plan.restore|length }}</b> hidden earlier would come back, because no rule ignores them now.</li>
+    <li><b>{{ plan.mark_bill|length }}</b> would be marked as credit card bill payments.</li>
+  </ul>
+  {% if hidden %}<p class="small muted">{{ hidden }} transaction(s) are hidden by rules right now. <a href="{{ url_for('transactions', view='deleted') }}">Show them</a>.</p>{% endif %}
+  <p class="small muted">When you change a rule so it no longer ignores something, hidden transactions come back automatically.</p>
+  <form method="post" action="{{ url_for('reapply_rules') }}" id="reapply-form"
+        data-confirm="Re-apply rules? {{ plan.recategorize|length }} transaction(s) will be recategorized, {{ plan.hide|length }} hidden (kept in the database, can be restored) and {{ plan.restore|length }} restored.">
+    {{ csrf() }}<button class="btn" type="submit">Re-apply rules</button>
+  </form>
+</details>
+{% endblock %}

@@ -1,0 +1,26 @@
+{# 024: a transaction's actions, shown in its ⋮ menu on desktop and as buttons on the transaction page. #}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% macro tx_actions(t, back, fs, fr, friends) %}
+{% if t.deleted_by %}
+<form method="post" action="{{ url_for('restore_transaction', tx_id=t.id) }}">
+  {{ csrf() }}<input type="hidden" name="next" value="{{ back }}">
+  <button class="kebab-item" type="submit">{{ icon('restore', 'ic-sm') }}Restore</button>
+</form>
+{% else %}
+<a class="kebab-item" href="{{ url_for('edit_transaction', tx_id=t.id, next=back) }}">{{ icon('edit', 'ic-sm') }}Edit</a>
+{% if not fs %}<a class="kebab-item" href="{{ url_for('split_transaction', tx_id=t.id, next=back) }}">{{ icon('split', 'ic-sm') }}Split</a>{% endif %}
+{% if t.type == 'expense' and not t.card_payment and not fs %}<a class="kebab-item" href="{{ url_for('share_transaction', tx_id=t.id, next=back) }}">{{ icon('owed', 'ic-sm') }}Share with friends…</a>{% endif %}
+{% if fs and fs.status in ('open', 'partly') %}<form method="post" action="{{ url_for('forgive_share', share_id=fs.id) }}" data-confirm="Forgive {{ fs.owed|idr }} owed for {{ fs.name }}? It stays as your expense.">
+  {{ csrf() }}<input type="hidden" name="on" value="1"><input type="hidden" name="next" value="{{ back }}">
+  <button class="kebab-item" type="submit">{{ icon('restore', 'ic-sm') }}Forgive {{ fs.person or 'the rest' }}</button></form>{% endif %}
+{% if t.type == 'income' and not fr and friends.anyone_owes %}<a class="kebab-item" href="{{ url_for('link_repayment', tx_id=t.id, next=back) }}">{{ icon('owed', 'ic-sm') }}Link as repayment…</a>{% endif %}
+{% if fr %}<form method="post" action="{{ url_for('unlink_repayment', tx_id=t.id) }}">
+  {{ csrf() }}<input type="hidden" name="next" value="{{ back }}">
+  <button class="kebab-item" type="submit">{{ icon('restore', 'ic-sm') }}Unlink repayment</button></form>{% endif %}
+<form method="post" action="{{ url_for('delete_transaction', tx_id=t.id) }}" data-confirm="Delete this {{ t.type }} of {{ t.amount|idr }} on {{ t.date|nice_date }}?{% if fs %} The friends' share of {{ fs.name }} and its repayments are removed too.{% elif fr %} Its link to {{ fr.people|join(', ') }}'s share is removed, so they owe it again.{% endif %}">
+  {{ csrf() }}<input type="hidden" name="next" value="{{ back }}">
+  <button class="kebab-item danger" type="submit">{{ icon('trash', 'ic-sm') }}Delete</button>
+</form>
+{% endif %}
+{% endmacro %}

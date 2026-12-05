@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Import · {{ imp.filename }}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <a class="link back" href="{{ url_for('import_page') }}">← Import</a>
+  <h1>{{ imp.filename }}</h1>
+  <p class="muted"><a href="{{ url_for('transactions', view='all', origin=imp.source) }}">{{ imp.source }}</a> · imported {{ imp.created_at }} ·
+    {{ imp.added }} added{% if imp.overwritten %} · {{ imp.overwritten }} overwritten{% endif %}{% if imp.kept %} · {{ imp.kept }} kept{% endif %}{% if imp.matched %} · {{ imp.matched }} same as typed in{% endif %} · {{ imp.skipped }} skipped</p>
+</div></div>
+
+<section class="card">
+  <div class="card-head"><h2>Skipped rows</h2>
+    <span class="muted small">Kept from this import, so you can still add one you skipped by mistake.</span></div>
+  {% if kept %}
+  <div class="skipped-list">
+    {% for k in kept %}
+    <form class="skipped-row{% if k.added_tx_id or k.saved_elsewhere %} done{% endif %}" method="post" action="{{ url_for('add_skipped_row', import_id=imp.id, row_id=k.id) }}">
+      {{ csrf() }}
+      <div class="tx-main"><div class="tx-title">{{ k.description }}</div>
+        <div class="cat-meta">{{ k.date|nice_date }}{% if k.ref %} · {{ k.ref }}{% endif %}</div></div>
+      {% if k.added_tx_id %}
+        <span class="amount {{ k.type }}">{{ '+' if k.type == 'income' else '−' }} {{ k.amount|idr }}</span>
+        <span class="badge badge-ok">Added ✓</span>
+      {% elif k.saved_elsewhere %}
+        <span class="amount {{ k.type }}">{{ '+' if k.type == 'income' else '−' }} {{ k.amount|idr }}</span>
+        <span class="badge badge-muted">Saved by a later import</span>
+      {% else %}
+        <label class="field compact"><span class="small muted">Category</span>
+          <select name="category_id" data-combobox required aria-label="Category for {{ k.description }}">
+            {% if not k.category_id %}<option value="">Choose…</option>{% endif %}
+            {% for c in cats if c.type == k.type %}<option value="{{ c.id }}" {{ 'selected' if c.id == k.category_id }} data-path="{{ c.path }}" data-depth="{{ c.depth }}" data-label="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+          </select></label>
+        <label class="field compact"><span class="small muted">Note</span>
+          <input name="note" value="{{ k.note }}" placeholder="Note" autocomplete="off"></label>
+        <label class="field compact"><span class="small muted">Payment</span>
+          <select name="payment">{% for v, l in [('none', 'Normal'), ('card', 'Paid by credit card'), ('bill', 'Card bill payment')] if v != 'bill' or k.type == 'expense' %}<option value="{{ v }}" {{ 'selected' if k.payment == v }}>{{ l }}</option>{% endfor %}</select></label>
+        <span class="amount {{ k.type }}">{{ '+' if k.type == 'income' else '−' }} {{ k.amount|idr }}</span>
+        <button class="btn btn-primary btn-sm" type="submit">＋ Add</button>
+      {% endif %}
+    </form>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty muted">No rows were skipped in this import{% if imp.skipped %} by you. The {{ imp.skipped }} skipped row{{ '' if imp.skipped == 1 else 's' }} were already saved or hidden by your rules{% endif %}.</p>
+  {% endif %}
+  <p class="muted small">Rows hidden by your rules and rows that were already saved are not listed here.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Share with friends{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="link back" href="{{ next }}">← Back</a>
+    <h1>Share with friends</h1>
+    <p class="muted">{{ tx.date|nice_date }} · {{ tx.note or tx.description or 'No description' }} · <strong>{{ tx.amount|idr }}</strong>
+      {% if tx.paid_by_card %}<span class="badge badge-card">card</span>{% endif %}</p>
+  </div>
+</div>
+<section class="card narrow">
+  <p class="sub muted">Enter your share. The rest is what your friends owe you, as one debt for this purchase. They can pay it
+    back in as many transfers as they like.{% if tx.paid_by_card %} The card bill still pays the full {{ tx.amount|idr }}.{% endif %}</p>
+  <form method="post" class="form-stack" data-share-form data-total="{{ tx.amount }}">
+    {{ csrf() }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <fieldset class="share-set">
+      <legend>My share</legend>
+      <div class="share-row">
+        <div class="field"><label for="my-amount">Amount (Rp)</label>
+          <input id="my-amount" name="my_amount" inputmode="decimal" autocomplete="off" value="{{ form.my_amount }}" data-share-mine placeholder="0" autofocus></div>
+        <div class="field"><label for="my-category">Category</label>
+          <select id="my-category" name="my_category" data-combobox>
+            {% for c in categories %}<option value="{{ c.id }}" data-path="{{ c.path }}" data-depth="{{ c.depth }}" data-label="{{ c.name }}" {{ 'selected' if c.id == form.my_category }}>{{ '  ' * c.depth }}{{ c.name }}</option>{% endfor %}
+          </select></div>
+      </div>
+    </fieldset>
+    <fieldset class="share-set">
+      <legend>Friends' share</legend>
+      <div class="share-row">
+        <div class="field"><label for="friends-amount">Amount (Rp)</label>
+          <input type="hidden" name="friends_edited" value="{{ '1' if form.friends_edited else '0' }}" data-share-edited>
+          <div class="share-auto" data-share-auto {% if form.friends_edited %}hidden{% endif %}>
+            <output for="my-amount" data-share-friends-out>{{ form.friends_amount }}</output>
+            <button type="button" class="btn btn-sm btn-ghost" data-share-edit>Edit</button>
+          </div>
+          <input id="friends-amount" name="friends_amount" inputmode="decimal" autocomplete="off" value="{{ form.friends_amount }}" data-share-friends {% if not form.friends_edited %}hidden{% endif %}>
+          <span class="hint">Filled in as total − my share · goes to Paid for friends</span></div>
+        <div class="field"><label for="share-label">Label <span class="muted">(optional)</span></label>
+          <input id="share-label" name="label" value="{{ form.label }}" maxlength="60" autocomplete="off">
+          <span class="hint">How it's listed on Owed to me</span></div>
+      </div>
+    </fieldset>
+    <div class="split-remaining" data-share-remaining role="status" aria-live="polite"></div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Save share</button>
+      <a class="btn btn-ghost" href="{{ next }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

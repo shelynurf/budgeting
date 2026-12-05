@@ -1,0 +1,252 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, status_badge, tree_label, tree_row_attrs, period_days, pending_note, budget_bar, kebab %}
+{% from "_icons.html" import icon %}
+{% from "_budget_forms.html" import edit_form, remove_form with context %}
+{% block title %}Budgets{% endblock %}
+{% block content %}
+{% macro unset_row(r, kind, meta) %}
+<div class="bud-unset" id="row-{{ r.category_id }}" data-phone-href="{{ url_for('budget_detail', cat_id=r.category_id, period=selected_period.id) }}">
+  <div class="bud-unset-name"><a href="{{ url_for('transactions', category_id=r.category_id) }}">{{ r.path }}</a>
+    {% if meta %}<div class="cat-meta">{{ meta }}</div>{% endif %}</div>
+  <details class="kebab bud-set">
+    <summary class="btn btn-sm">{{ icon('plus', 'ic-sm') }}{{ 'Set expected' if kind == 'income' else 'Set budget' }}</summary>
+    <div class="kebab-menu">{{ edit_form(r, kind, ('Expected income for ' if kind == 'income' else 'Budget for ') ~ r.path) }}</div>
+  </details>
+  <span class="bud-tap" aria-hidden="true">›</span>
+</div>
+{%- endmacro %}
+
+<div class="page-head">
+  <div>
+    <h1>Budgets</h1>
+    <p class="muted">{% if selected_period %}For {{ selected_period.label }}{% if selected_period.name %} ({{ selected_period.dates }}){% endif %} · {{ period_days(selected_period) }}{% else %}Start a period first{% endif %}</p>
+  </div>
+</div>
+{% if selected_period %}
+<div class="filters toolbar">
+  {% if previous %}
+  <form method="post" action="{{ url_for('copy_budgets') }}" data-confirm="Copy all budgets from {{ previous.label }}? Existing amounts for the same categories will be replaced.">
+    {{ csrf() }}
+    <input type="hidden" name="period_id" value="{{ selected_period.id }}">
+    <input type="hidden" name="from_period_id" value="{{ previous.id }}">
+    <button class="btn" type="submit">Copy from previous period</button>
+  </form>
+  {% endif %}
+  {% if defaults %}
+  <form method="post" action="{{ url_for('fill_from_defaults') }}">
+    {{ csrf() }}<input type="hidden" name="period_id" value="{{ selected_period.id }}">
+    <button class="btn" type="submit">Fill empty from defaults</button>
+  </form>
+  {% endif %}
+  <form method="post" action="{{ url_for('defaults_from_period') }}" data-confirm="Replace all default budgets with this period's budgets?">
+    {{ csrf() }}<input type="hidden" name="period_id" value="{{ selected_period.id }}">
+    <button class="btn" type="submit">Save this period as defaults</button>
+  </form>
+  {% set cc = clear_counts %}
+  {% if cc.expense or cc.income or cc.defaults %}
+  <details class="clear-box">
+    <summary class="btn btn-danger-ghost">{{ icon('trash', 'ic-sm') }}Clear budgets</summary>
+    <form method="post" action="{{ url_for('clear_budgets_route') }}" class="clear-panel"
+          data-confirm="Clear the ticked budgets for {{ selected_period.label }}? You can undo this right after.">
+      {{ csrf() }}<input type="hidden" name="period_id" value="{{ selected_period.id }}">
+      <b>Clear budgets for {{ selected_period.label }}</b>
+      <label><input type="checkbox" name="expense" value="1" {{ 'checked' if cc.expense else 'disabled' }}><span>Expense budgets <span class="muted">({{ cc.expense }} set)</span></span></label>
+      <label><input type="checkbox" name="income" value="1" {{ 'checked' if cc.income else 'disabled' }}><span>Expected income <span class="muted">({{ cc.income }} set)</span></span></label>
+      <label><input type="checkbox" name="defaults" value="1" {{ '' if cc.defaults else 'disabled' }}><span>Also clear the defaults for new periods <span class="muted">({{ cc.defaults }} set)</span></span></label>
+      {% if planned_total %}<p class="small muted">Amounts planned in the Playground ({{ planned_total|idr }}) stay; remove them in the Playground.</p>{% endif %}
+      <p class="small muted">Transactions, other periods and categories are not changed.</p>
+      <button class="btn btn-danger" type="submit">Clear</button>
+    </form>
+  </details>
+  {% else %}
+  <button class="btn" type="button" disabled title="No budgets to clear">{{ icon('trash', 'ic-sm') }}Clear budgets</button>
+  {% endif %}
+</div>
+{% if undo %}
+<div class="flash flash-info undo-bar" role="status"><span>Cleared {{ undo.count }} budget{{ '' if undo.count == 1 else 's' }} for {{ undo.label }} at {{ undo.at }}.</span>
+  <form method="post" action="{{ url_for('undo_clear_budgets') }}">{{ csrf() }}<button class="btn btn-sm" type="submit">Undo</button></form></div>
+{% endif %}
+{% endif %}
+
+{% if not selected_period %}
+<section class="card"><p>Budgets are set per pay period. <a href="{{ url_for('periods_page') }}">Start your first period</a>.</p></section>
+{% else %}
+{% for path, parent_budget, children in overflows %}
+<div class="flash flash-warning" role="status"><span>The budgets inside <b>{{ path }}</b> add up to {{ children|idr }}, more than its own budget of {{ parent_budget|idr }}. That's allowed, but {{ path }} is still capped at {{ parent_budget|idr }}.</span></div>
+{% endfor %}
+{% if planned_total %}<p class="muted small">Includes {{ planned_total|idr }} from the playground{% if planned_months %} for {% for m in planned_months %}{{ m|month_label }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}.
+  <a href="{{ url_for('playground', **({'from': planned_months[0]} if planned_months else {})) }}">Open the playground</a></p>{% endif %}
+{% set maxb = summary.max %}
+<section class="stats stats-3" aria-label="Max budget">
+  <div class="stat card">
+    <div class="stat-label">Max budget (income)</div>
+    {% if maxb %}<div class="stat-value">{{ maxb.max_budget|idr }}</div>
+    {% if income.short_total %}<div class="stat-sub muted">Expected income not yet received: {{ income.short_total|idr }}</div>{% endif %}
+    {% else %}<div class="stat-value muted">-</div><div class="stat-sub muted">Set expected income below to see your max budget.</div>{% endif %}
+  </div>
+  <div class="stat card">
+    <div class="stat-label">Budgeted expenses</div>
+    <div class="stat-value">{{ summary.total_budget|idr }}</div>
+    {% if maxb %}{% if maxb.over_allocated %}<div class="stat-sub expense">Over-allocated by {{ (-maxb.unallocated)|idr }}</div>
+    {% else %}<div class="stat-sub income">Unallocated {{ maxb.unallocated|idr }}</div>{% endif %}{% endif %}
+  </div>
+  <div class="stat card">
+    <div class="stat-label">Spent + pending on card</div>
+    {% set used = summary.expense + (summary.pending_all or 0) %}
+    <div class="stat-value">{{ used|idr }}</div>
+    {% if maxb %}
+    {% set lvl = {0: 'ok', 80: 'warning', 100: 'full', 101: 'exceeded'}[maxb.level] %}
+    <div class="stat-sub muted">{{ (used * 100 // maxb.max_budget) if maxb.max_budget else 0 }}% of income ·
+      {% if maxb.overspent %}<b class="expense">Overspent by {{ (-maxb.left)|idr }}</b>{% else %}Left of income {{ maxb.left|idr }}{% endif %}</div>
+    <div class="mb-bar is-{{ lvl }}" role="img" aria-label="{{ maxb.percent }}% of income spent"><span class="mb-fill" style="width: {{ [maxb.percent, 100]|min }}%"></span></div>
+    {% if maxb.committed %}<div class="stat-sub muted">Committed on card (awaiting bill) {{ maxb.committed|idr }} · left after card {{ maxb.left_after_card|idr }}</div>{% endif %}
+    {% if maxb.will_overspend %}<div class="stat-sub expense">Will be overspent once card bills are paid</div>{% endif %}
+    {% endif %}
+  </div>
+</section>
+{% set exp_set = rows|selectattr('budget')|list %}
+{% set exp_unset = rows|rejectattr('budget')|list %}
+<section class="card bud-card" aria-labelledby="exp-h">
+  <div class="card-head">
+    <h2 id="exp-h">Expenses</h2>
+    <div class="legend" aria-hidden="true"><span><span class="sw sw-spent"></span>Spent</span><span><span class="sw sw-pend"></span>Pending on card</span></div>
+  </div>
+  <p class="sub muted">Warnings at 80% and 100%, counting card purchases still awaiting the bill.</p>
+  <h3 class="bud-group-h">With a budget <span class="muted">· {{ exp_set|length }}</span></h3>
+  {% if exp_set %}
+  <div class="cat-rows">
+    {% for r in exp_set %}
+    <div class="cat-row bud-row status-{{ r.status }}" data-phone-href="{{ url_for('budget_detail', cat_id=r.category_id, period=selected_period.id) }}" id="row-{{ r.category_id }}">
+      <div class="cat-name-col"><span class="bud-name"><a href="{{ url_for('transactions', category_id=r.category_id) }}">{{ r.path }}</a></span>
+        <div class="cat-meta">Budget {{ r.budget|idr }}{% if planned.get(r.category_id) %} (incl. {{ planned[r.category_id]|idr }} planned){% endif %}{% if defaults.get(r.category_id) and defaults[r.category_id] != r.budget %} · default {{ defaults[r.category_id]|idr }}{% endif %}</div></div>
+      <div class="cat-bar-col">{{ budget_bar(r) }}
+        <div class="cat-meta">Spent {{ r.spent|idr }}{% if r.pending %} · <span class="pending-note">+ {{ r.pending|idr }} pending on card</span>{% endif %}</div></div>
+      <div class="cat-left-col">
+        {% if r.remaining == 0 %}<div class="cat-left full-text">{{ 0|idr }} left</div>
+        {% elif r.remaining < 0 %}<div class="cat-left expense">{{ (-r.remaining)|idr }} over</div>
+        {% else %}<div class="cat-left">{{ r.remaining|idr }} left</div>{% endif %}
+        {{ status_badge(r.status, r.percent, r.pending > 0) }}
+      </div>
+      <div class="bud-actions">
+        {% call kebab('Actions for ' ~ r.path) %}
+          {{ edit_form(r, 'expense', 'Edit budget') }}
+          {% if own.get(r.category_id) %}{{ remove_form(r, 'Remove budget for this period') }}{% endif %}
+        {% endcall %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="bud-total"><span>Total budgeted</span><b>{{ summary.total_budget|idr }}</b><span>Spent</span><b>{{ summary.expense|idr }}</b></div>
+  {% else %}<p class="muted small">No budgets yet. Use <b>Set budget</b> on a category below.</p>{% endif %}
+  {% if exp_unset %}
+  <h3 class="bud-group-h">No budget <span class="muted">· {{ exp_unset|length }}</span></h3>
+  <div class="bud-unset-list">
+    {% for r in exp_unset %}{{ unset_row(r, 'expense', ('Spent ' ~ (r.spent|idr) if r.spent else '') ~ (' · ' if r.spent and defaults.get(r.category_id) else '') ~ ('Default ' ~ (defaults[r.category_id]|idr) if defaults.get(r.category_id) else '')) }}{% endfor %}
+  </div>
+  {% endif %}
+  <p class="muted small bud-help">A parent's spending includes its subcategories. You can budget a parent, its subcategories, or both; the total only counts the top-most budget in each branch.</p>
+</section>
+
+{% set inc_set = income.rows|selectattr('expected')|list %}
+{% set inc_unset = income.rows|rejectattr('expected')|list %}
+<section class="card bud-card" aria-labelledby="inc-h">
+  <div class="card-head"><h2 id="inc-h">Income</h2></div>
+  <p class="sub muted">Expected income sets your max budget: the larger of expected and received for each category.</p>
+  <h3 class="bud-group-h">Expected <span class="muted">· {{ inc_set|length }}</span></h3>
+  {% if inc_set %}
+  <div class="cat-rows">
+    {% for r in inc_set %}
+    {% set pct = (r.received * 100 // r.expected) if r.expected else 0 %}
+    <div class="cat-row bud-row" id="row-{{ r.category_id }}" data-phone-href="{{ url_for('budget_detail', cat_id=r.category_id, period=selected_period.id) }}">
+      <div class="cat-name-col"><span class="bud-name"><a href="{{ url_for('transactions', category_id=r.category_id) }}">{{ r.path }}</a></span>
+        <div class="cat-meta">Expected {{ r.expected|idr }}{% if defaults.get(r.category_id) and defaults[r.category_id] != r.expected %} · default {{ defaults[r.category_id]|idr }}{% endif %}</div></div>
+      <div class="cat-bar-col"><div class="bar" role="progressbar" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ pct }}% received">
+          <div class="bar-fill bar-income" style="width: {{ [pct, 100]|min }}%"></div></div>
+        <div class="cat-meta">Received {{ r.received|idr }}</div></div>
+      <div class="cat-left-col">
+        {% if r.short %}<div class="cat-left">{{ r.short|idr }}</div><span class="badge badge-muted">still expected</span>
+        {% else %}<div class="cat-left income">Received</div><span class="badge badge-ok">{{ pct }}%</span>{% endif %}
+      </div>
+      <div class="bud-actions">
+        {% call kebab('Actions for ' ~ r.path) %}
+          {{ edit_form(r, 'income', 'Edit expected income') }}
+          {% if own.get(r.category_id) %}{{ remove_form(r, 'Remove expected income') }}{% endif %}
+        {% endcall %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}<p class="muted small">No expected income yet. Use <b>Set expected</b> below.</p>{% endif %}
+  <div class="bud-total"><span>Received</span><b>{{ income.received_total|idr }}</b><span>Counted toward max budget</span><b>{{ income.max_budget|idr }}</b></div>
+  {% if inc_unset %}
+  <h3 class="bud-group-h">Not expected <span class="muted">· {{ inc_unset|length }}</span></h3>
+  <div class="bud-unset-list">
+    {% for r in inc_unset %}{{ unset_row(r, 'income', ('Received ' ~ (r.received|idr)) if r.received else '') }}{% endfor %}
+  </div>
+  {% endif %}
+  <p class="muted small bud-help">Transfers between your own accounts shouldn't be recorded as income (use an ignore rule).</p>
+</section>
+
+<details class="card bulk-edit">
+  <summary>{{ icon('edit', 'ic-sm') }}Edit all at once <span class="muted small">· every budget and default in one table</span></summary>
+<form method="post" action="{{ url_for('save_budgets') }}" class="budget-form">
+  {{ csrf() }}
+  <input type="hidden" name="period_id" value="{{ selected_period.id }}">
+  <section class="card">
+    <h2>Income</h2>
+    <p class="sub muted">Expected income sets your max budget.</p>
+    <div class="table-wrap">
+    <table class="table budget-edit income-edit" data-tree>
+      <thead><tr><th>Income category</th><th class="num">Received so far</th><th>Expected this period (Rp)</th><th>Default for new periods (Rp)</th><th></th></tr></thead>
+      <tbody>
+      {% for r in income.rows %}
+      <tr class="depth-{{ [r.depth, 3]|min }}" {{ tree_row_attrs(r.category_id, r.ancestors) }}>
+        <td class="be-name">{{ tree_label(r.category_id, r.depth, r.has_children, r.name) }}</td>
+        <td class="num be-spent" data-label="Received">{{ r.received|idr }}</td>
+        <td class="be-budget" data-label="Expected"><span class="input-wrap"><input class="budget-input" name="budget_{{ r.category_id }}" inputmode="decimal" placeholder="Not expected"
+                   value="{{ own[r.category_id]|amount_input if own.get(r.category_id) else '' }}" aria-label="Expected income for {{ r.path }}" autocomplete="off"><button type="button" class="input-clear" data-clear-input aria-label="Clear this amount" title="Clear">×</button></span>
+          {% if planned.get(r.category_id) %}<div class="small muted">{{ own.get(r.category_id, 0)|idr }} + {{ planned[r.category_id]|idr }} planned = {{ r.expected|idr }}</div>{% endif %}</td>
+        <td class="be-default" data-label="Default"><span class="input-wrap"><input class="budget-input default-input" name="default_{{ r.category_id }}" inputmode="decimal" placeholder="No default"
+                   value="{{ defaults[r.category_id]|amount_input if defaults.get(r.category_id) else '' }}" aria-label="Default expected income for {{ r.path }}" autocomplete="off"><button type="button" class="input-clear" data-clear-input aria-label="Clear this amount" title="Clear">×</button></span></td>
+        <td class="be-status">{% if r.short %}<span class="badge badge-muted">{{ r.short|idr }} still expected</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><th>Total</th><th class="num">{{ income.received_total|idr }}</th><th>{{ income.expected_total|idr }}</th><th colspan="2">Counted toward max budget: {{ income.max_budget|idr }}</th></tr></tfoot>
+    </table>
+    </div>
+    <p class="muted small">Income here sets your max budget: the larger of expected and received for each income category.
+      Transfers between your own accounts shouldn't be recorded as income (use an ignore rule).</p>
+  </section>
+  <section class="card">
+    <h2>Expenses</h2>
+    <p class="sub muted">Warnings at 80% and 100%, counting card purchases still awaiting the bill.</p>
+    <div class="table-wrap">
+    <table class="table budget-edit" data-tree>
+      <thead><tr><th>Expense category</th><th class="num">Spent so far</th><th>Budget this period (Rp)</th><th>Default for new periods (Rp)</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr class="depth-{{ [r.depth, 3]|min }}" {{ tree_row_attrs(r.category_id, r.ancestors) }}>
+        <td class="be-name">{{ tree_label(r.category_id, r.depth, r.has_children, r.name) }}</td>
+        <td class="num be-spent" data-label="Spent">{{ r.spent|idr }}{{ pending_note(r) }}</td>
+        <td class="be-budget" data-label="Budget"><span class="input-wrap"><input class="budget-input" name="budget_{{ r.category_id }}" inputmode="decimal" placeholder="No budget"
+                   value="{{ own[r.category_id]|amount_input if own.get(r.category_id) else '' }}" aria-label="Budget for {{ r.path }}" autocomplete="off"><button type="button" class="input-clear" data-clear-input aria-label="Clear this amount" title="Clear">×</button></span>
+          {% if planned.get(r.category_id) %}<div class="small muted">{{ own.get(r.category_id, 0)|idr }} + {{ planned[r.category_id]|idr }} planned = {{ r.budget|idr }}</div>{% endif %}</td>
+        <td class="be-default" data-label="Default"><span class="input-wrap"><input class="budget-input default-input" name="default_{{ r.category_id }}" inputmode="decimal" placeholder="No default"
+                   value="{{ defaults[r.category_id]|amount_input if defaults.get(r.category_id) else '' }}" aria-label="Default budget for {{ r.path }}" autocomplete="off"><button type="button" class="input-clear" data-clear-input aria-label="Clear this amount" title="Clear">×</button></span></td>
+        <td class="be-status">{{ status_badge(r.status, r.percent, r.pending > 0) }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><th>Total</th><th class="num">{{ summary.expense|idr }}</th><th>{{ summary.total_budget|idr }}</th><th></th><th></th></tr></tfoot>
+    </table>
+    </div>
+    <p class="muted small">Every new period starts with the default budgets. Leave a field empty to remove that budget or default. A parent's spending includes all of its subcategories.
+      You can budget a parent, its subcategories, or both; the total only counts the top-most budget in each branch.
+      You'll get a warning at 80% and an alert at 100%.</p>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Save budgets</button></div>
+  </section>
+</form>
+</details>
+{% endif %}
+{% endblock %}

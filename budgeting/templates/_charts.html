@@ -1,0 +1,82 @@
+{# Dashboard charts: expense donut by top-level category, and budget vs actual across periods. #}
+<div class="charts">
+  <section class="card chart-card">
+    <div class="card-head"><h2>Expenses by category</h2><span class="muted small">Top-level categories, subcategories included</span></div>
+    {% if pie %}
+    <div class="donut-wrap">
+      <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="Expenses by top-level category for {{ selected_period.label }}">
+        {% for s in pie %}
+        <path class="slice slot-{{ s.slot or 'other' }}" d="{{ s.d }}" data-slice="{{ loop.index0 }}">
+          <title>{{ s.name }}: {{ s.amount|idr }} ({{ '%.1f'|format(s.permille / 10) }}%)</title>
+        </path>
+        {% endfor %}
+        <text x="100" y="94" text-anchor="middle" class="donut-label">Total spent</text>
+        <text x="100" y="114" text-anchor="middle" class="donut-total">{{ summary.expense|idr_short }}</text>
+      </svg>
+      <table class="legend-table" aria-label="Expenses by category">
+        <tbody>
+        {% for s in pie %}
+        <tr data-slice="{{ loop.index0 }}">
+          <td><span class="swatch slot-{{ s.slot or 'other' }}" aria-hidden="true"></span>
+            {% if s.category_id %}<a href="{{ url_for('transactions', category_id=s.category_id) }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</td>
+          <td class="num">{{ s.amount|idr }}</td>
+          <td class="num muted">{{ '%.1f'|format(s.permille / 10) }}%</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty muted">No expenses in this period yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="card chart-card chart-wide">
+    <div class="card-head">
+      <h2>Budget vs actual</h2>
+      <span class="muted small">Top-level categories in {{ selected_period.label }}, subcategories included</span>
+    </div>
+    {% if trend and trend.points %}
+    <div class="trend-legend small">
+      <span><span class="key key-budget-bar"></span>Budget</span>
+      <span><span class="key key-actual-bar"></span>Actual expense</span>
+      <span><span class="key key-over" aria-hidden="true">!</span>Over budget</span>
+    </div>
+    <svg class="trend" viewBox="0 0 {{ trend.width }} {{ trend.height }}" role="img"
+         aria-label="Budget versus actual expense per category for {{ selected_period.label }}">
+      {% for t in trend.ticks %}
+      <line class="grid" x1="{{ trend.left }}" x2="{{ trend.right }}" y1="{{ t.y }}" y2="{{ t.y }}"></line>
+      <text class="axis" x="{{ trend.left - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.value|idr_short }}</text>
+      {% endfor %}
+      {% for p in trend.points %}
+      <g class="bar-group">
+        <title>{{ p.name }}: spent {{ p.actual|idr }}{% if p.budget is not none %} of {{ p.budget|idr }} budget{% if p.over %} (over by {{ (p.actual - p.budget)|idr }}){% endif %}{% else %}, no budget{% endif %}</title>
+        <rect class="hit" x="{{ p.cx - trend.group / 2 }}" y="{{ trend.ticks[-1].y }}" width="{{ trend.group }}" height="{{ trend.bottom - trend.ticks[-1].y }}"></rect>
+        {% if p.budget_bar and p.budget_bar.d %}<path class="bar bar-budget" d="{{ p.budget_bar.d }}"></path>{% endif %}
+        {% if p.actual_bar.d %}<path class="bar bar-actual {{ 'bar-over' if p.over }}" d="{{ p.actual_bar.d }}"></path>{% endif %}
+        {% if p.over %}<text class="over-mark" x="{{ p.actual_bar.x + p.actual_bar.w / 2 }}" y="{{ p.actual_bar.y - 5 }}" text-anchor="middle">!</text>{% endif %}
+        <text class="axis" x="{{ p.cx }}" y="{{ trend.bottom + 20 }}" text-anchor="middle">{{ p.label }}</text>
+      </g>
+      {% endfor %}
+      <line class="baseline" x1="{{ trend.left }}" x2="{{ trend.right }}" y1="{{ trend.bottom }}" y2="{{ trend.bottom }}"></line>
+    </svg>
+    <details class="small">
+      <summary>Show as table</summary>
+      <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Category</th><th class="num">Budget</th><th class="num">Actual</th><th class="num">Remaining</th></tr></thead>
+        <tbody>
+        {% for p in trend.points %}
+        <tr><td>{{ p.name }}</td><td class="num">{{ p.budget|idr if p.budget is not none else '-' }}</td>
+          <td class="num">{{ p.actual|idr }}</td>
+          <td class="num {{ 'expense' if p.over }}">{% if p.budget is not none %}{{ (p.budget - p.actual)|idr }}{% else %}-{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </details>
+    {% else %}
+    <p class="empty muted">No budgets or expenses in this period yet.</p>
+    {% endif %}
+  </section>
+</div>

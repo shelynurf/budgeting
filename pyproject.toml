@@ -1,0 +1,21 @@
+[project]
+name = "budgeting"
+version = "0.1.0"
+description = "Personal budgeting app (local, single user)"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "flask>=3.0",
+    "pdfplumber>=0.11",
+    "openpyxl>=3.1",
+    "waitress>=3.0.2",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

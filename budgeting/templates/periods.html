@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, period_days, kebab %}
+{% from "_icons.html" import icon %}
+{% block title %}Periods{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Pay periods</h1>
+    <p class="muted">A period starts on payday. Without an end date it runs until the day before the next period starts. Periods never overlap.</p>
+  </div>
+</div>
+
+{% if no_period[0] %}
+<div class="flash flash-warning" role="status">
+  <span>{{ no_period[0] }} transaction(s) between {{ no_period[1]|nice_date }} and {{ no_period[2]|nice_date }} aren't in any period.
+  <a href="{{ url_for('transactions', view='none') }}">See them</a> ·
+  <a href="{{ url_for('periods_page', start=no_period[1], end=no_period[2]) }}#new-period">Create a period for them</a>.</span>
+</div>
+{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>Pay periods</h2>
+    <a class="btn btn-primary" href="#new-period" data-open-details="new-period">{{ icon('plus', 'ic-sm') }}New period</a>
+  </div>
+  <details class="new-box" id="new-period"{% if not plist or request.args.get('start') %} open{% endif %}>
+    <summary class="sr-only">Create a period</summary>
+    <form method="post" action="{{ url_for('create_period') }}" class="inline-form">
+      {{ csrf() }}
+      <div class="field">
+        <label for="p-start">Start (payday)</label>
+        <input id="p-start" type="date" name="start_date" value="{{ suggested_start }}" required>
+      </div>
+      <div class="field">
+        <label for="p-end">End <span class="muted">(optional)</span></label>
+        <input id="p-end" type="date" name="end_date" value="{{ suggested_end }}">
+      </div>
+      <div class="field">
+        <label for="p-name">Name <span class="muted">(optional)</span>
+          <button type="button" class="link-btn small" data-fill="#p-name" data-value="{{ suggested_name }}">Use “{{ suggested_name }}”</button></label>
+        <input id="p-name" name="name" maxlength="40" placeholder="e.g. {{ suggested_name }}" autocomplete="off">
+      </div>
+      <button class="btn btn-primary" type="submit">Create period</button>
+    </form>
+    <p class="muted small">Any start date works, including past dates to track older statements.
+      Leave the end empty to run until the next period (or until now). A period placed between two others shortens the earlier one automatically,
+      unless that one has a fixed end date.</p>
+  </details>
+
+  {% if plist %}
+  <div class="period-list">
+    {% for p in plist|reverse %}
+    {% set state = 'current' if p.day or (not p.end and p.start <= today) else ('upcoming' if p.start > today else 'closed') %}
+    <div class="list-row period-row">
+      <div class="tx-main">
+        <div class="tx-title"><a href="{{ url_for('dashboard', period=p.id) }}">{% if p.name %}{{ p.name }}{% else %}{{ p.start|nice_date }} – {% if p.end %}{{ p.end|nice_date }}{% else %}open{% endif %}{% endif %}</a></div>
+        {% if p.name %}<div class="cat-meta period-dates">{{ p.start|nice_date }} – {% if p.end %}{{ p.end|nice_date }}{% else %}open{% endif %}</div>{% endif %}
+        <div class="cat-meta">{% if p.days is none %}{{ p.elapsed }} day{{ '' if p.elapsed == 1 else 's' }} so far{% else %}{{ p.days }} days{% if p.day %} · day {{ p.day }} · {{ p.left }} left{% endif %}{% endif %}
+          · {{ counts[p.id] }} transaction{{ '' if counts[p.id] == 1 else 's' }}
+          · {% if p.explicit_end %}Fixed end date{% elif p.end %}Ends the day before the next period{% else %}Runs until a next period is created{% endif %}</div>
+      </div>
+      <span class="badge {{ {'current': 'badge-ok', 'upcoming': 'badge-info', 'closed': 'badge-muted'}[state] }}">{{ state }}</span>
+      {% call kebab('Actions for the period starting ' ~ p.start|nice_date) %}
+        <a class="kebab-item" href="{{ url_for('dashboard', period=p.id) }}">{{ icon('eye', 'ic-sm') }}View on dashboard</a>
+        <form method="post" action="{{ url_for('edit_period', pid=p.id) }}" class="kebab-form period-edit" data-period-edit>
+          {{ csrf() }}
+          <span class="kebab-label">Name and dates</span>
+          <label class="small">Name <span class="muted">(optional)</span><input name="name" value="{{ p.name }}" maxlength="40" placeholder="e.g. {{ p.suggest }}" aria-label="Period name" autocomplete="off"></label>
+          <label class="small">Start <input type="date" name="start_date" value="{{ p.start }}" required aria-label="Start date"></label>
+          <label class="small">End <input type="date" name="end_date" value="{{ p.explicit_end or '' }}" aria-label="End date (optional)" title="Leave empty to end the day before the next period"></label>
+          <button class="btn btn-sm" type="submit">Save</button>
+        </form>
+        <form method="post" action="{{ url_for('delete_period', pid=p.id) }}" data-confirm="Delete the period starting {{ p.start|nice_date }}? Its budgets are removed; transactions are kept.">
+          {{ csrf() }}<button class="kebab-item danger" type="submit">{{ icon('trash', 'ic-sm') }}Delete</button>
+        </form>
+      {% endcall %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty muted">No periods yet. Create one starting on a payday.</p>
+  {% endif %}
+</section>
+{% endblock %}
